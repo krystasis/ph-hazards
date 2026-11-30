@@ -1705,7 +1705,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261130T0439_13.84_120.41,2026-11-30T04:39:00+08:00,13.84,120.41,67.0,1.8,022 km N 53° E of Looc (Occidental Mindoro),2026_Earthquake_Information/November/2026_1129_203948_B1.html
 20261130T0444_7.21_123.59,2026-11-30T04:44:00+08:00,7.21,123.59,23.0,2.6,034 km S 35° E of Tabina (Zamboanga Del Sur),2026_Earthquake_Information/November/2026_1129_204439_B2.html
 20261130T0506_12.33_120.9,2026-11-30T05:06:00+08:00,12.33,120.9,31.0,2.2,016 km S 27° W of Rizal (Occidental Mindoro),2026_Earthquake_Information/November/2026_1129_210605_B1.html
-20261130T0514_5.86_124.58,2026-11-30T05:14:00+08:00,5.86,124.58,6.0,2.6,015 km S 21° W of Kiamba (Sarangani),2026_Earthquake_Information/November/2026_1129_211432_B2.html
+20261130T0514_5.86_124.58,2026-11-30T05:14:00+08:00,5.86,124.58,6.0,2.6,015 km S 21° W of Kiamba (Sarangani),2026_Earthquake_Information/November/2026_1129_211432_B2F.html
 20261130T0524_4.93_126.91,2026-11-30T05:24:00+08:00,4.93,126.91,12.0,2.5,170 km S 69° E of Sarangani Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/November/2026_1129_212406_B1.html
 20261130T0528_12.4_119.58,2026-11-30T05:28:00+08:00,12.4,119.58,33.0,2.9,049 km N 53° W of Busuanga (Palawan),2026_Earthquake_Information/November/2026_1129_212847_B2.html
 20261130T0551_5.41_125.83,2026-11-30T05:51:00+08:00,5.41,125.83,39.0,1.8,040 km S 81° E of Sarangani Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/November/2026_1129_215134_B1F.html
@@ -1718,7 +1718,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261130T1021_7.89_126.37,2026-11-30T10:21:00+08:00,7.89,126.37,16.0,3.1,003 km N 07° W of Boston (Davao Oriental),2026_Earthquake_Information/November/2026_1130_022140_B1.html
 20261130T1209_5.0_125.58,2026-11-30T12:09:00+08:00,5.0,125.58,153.0,3.6,048 km S 21° E of Balut Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/November/2026_1130_040948_B1.html
 20261130T1318_13.54_120.66,2026-11-30T13:18:00+08:00,13.54,120.66,64.0,1.5,013 km N 36° W of Abra De Ilog (Occidental Mindoro),2026_Earthquake_Information/November/2026_1130_051817_B1.html
-20261130T1337_10.4_125.1,2026-11-30T13:37:00+08:00,10.4,125.1,6.0,3.3,011 km N 88° W of Hinunangan (Southern Leyte),2026_Earthquake_Information/November/2026_1130_053722_B1F.html
+20261130T1337_10.43_125.08,2026-11-30T13:37:00+08:00,10.43,125.08,2.0,3.3,014 km N 71° W of Hinunangan (Southern Leyte),2026_Earthquake_Information/November/2026_1130_053723_B2F.html
 20261130T1348_13.56_120.62,2026-11-30T13:48:00+08:00,13.56,120.62,104.0,2.2,018 km N 42° W of Abra De Ilog (Occidental Mindoro),2026_Earthquake_Information/November/2026_1130_054810_B1.html
 20261130T1532_5.53_125.43,2026-11-30T15:32:00+08:00,5.53,125.43,25.0,1.8,008 km N 36° W of Sarangani Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/November/2026_1130_073249_B1F.html
 20261130T1555_5.39_125.12,2026-11-30T15:55:00+08:00,5.39,125.12,31.0,2.3,033 km S 87° W of Balut Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/November/2026_1130_075527_B1F.html
@@ -1732,3 +1732,5 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261130T2054_11.36_125.45,2026-11-30T20:54:00+08:00,11.36,125.45,23.0,2.9,012 km S 61° W of Llorente (Eastern Samar),2026_Earthquake_Information/November/2026_1130_125414_B1.html
 20261130T2230_5.89_125.96,2026-11-30T22:30:00+08:00,5.89,125.96,96.0,2.5,036 km S 85° E of Jose Abad Santos (Davao Occidental),2026_Earthquake_Information/November/2026_1130_143037_B1.html
 20261130T2256_11.48_126.3,2026-11-30T22:56:00+08:00,11.48,126.3,6.0,2.7,076 km N 78° E of Hernani (Eastern Samar),2026_Earthquake_Information/November/2026_1130_145648_B1.html
+20261130T2258_5.76_124.44,2026-11-30T22:58:00+08:00,5.76,124.44,10.0,2.1,033 km S 39° W of Kiamba (Sarangani),2026_Earthquake_Information/November/2026_1130_145859_B1F.html
+20261130T2311_10.92_123.93,2026-11-30T23:11:00+08:00,10.92,123.93,2.0,2.7,011 km S 81° W of Tabogon (Cebu),2026_Earthquake_Information/November/2026_1130_151157_B1F.html
