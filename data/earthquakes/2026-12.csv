@@ -64,7 +64,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261201T2250_12.18_121.44,2026-12-01T22:50:00+08:00,12.18,121.44,16.0,4.1,019 km S 34° E of Bulalacao (Oriental Mindoro),2026_Earthquake_Information/December/2026_1201_145018_B3F.html
 20261201T2254_17.11_121.52,2026-12-01T22:54:00+08:00,17.11,121.52,25.0,2.0,010 km S 81° W of Roxas (Isabela),2026_Earthquake_Information/December/2026_1201_145409_B2.html
 20261201T2321_5.2_125.23,2026-12-01T23:21:00+08:00,5.2,125.23,13.0,3.2,032 km S 41° W of Balut Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/December/2026_1201_152135_B2F.html
-20261202T0014_10.8_126.87,2026-12-02T00:14:00+08:00,10.8,126.87,37.0,3.5,123 km N 45° E of Burgos (Surigao Del Norte),2026_Earthquake_Information/December/2026_1201_161457_B1.html
+20261202T0014_10.84_126.88,2026-12-02T00:14:00+08:00,10.84,126.88,27.0,3.5,127 km N 44° E of Burgos (Surigao Del Norte),2026_Earthquake_Information/December/2026_1201_161457_B2.html
 20261202T0016_12.12_121.43,2026-12-02T00:16:00+08:00,12.12,121.43,2.0,3.1,023 km S 21° E of Bulalacao (Oriental Mindoro),2026_Earthquake_Information/December/2026_1201_161628_B2.html
 20261202T0038_8.66_126.55,2026-12-02T00:38:00+08:00,8.66,126.55,20.0,2.0,032 km S 61° E of Marihatag (Surigao Del Sur),2026_Earthquake_Information/December/2026_1201_163808_B2.html
 20261202T0114_19.02_121.4,2026-12-02T01:14:00+08:00,19.02,121.4,22.0,1.7,019 km N 10° E of Fuga Island (Aparri) (Cagayan),2026_Earthquake_Information/December/2026_1201_171448_B2.html
@@ -97,3 +97,5 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261202T2234_8.95_126.63,2026-12-02T22:34:00+08:00,8.95,126.63,15.0,1.9,036 km N 84° E of Cagwait (Surigao Del Sur),2026_Earthquake_Information/December/2026_1202_143439_B1.html
 20261202T2241_13.82_120.48,2026-12-02T22:41:00+08:00,13.82,120.48,97.0,2.0,017 km S 86° W of Calatagan (Batangas),2026_Earthquake_Information/December/2026_1202_144123_B1.html
 20261202T2258_12.35_121.47,2026-12-02T22:58:00+08:00,12.35,121.47,13.0,1.7,014 km N 80° E of Bulalacao (Oriental Mindoro),2026_Earthquake_Information/December/2026_1202_145846_B1.html
+20261202T2259_12.88_124.96,2026-12-02T22:59:00+08:00,12.88,124.96,2.0,2.6,036 km N 09° W of Laoang (Northern Samar),2026_Earthquake_Information/December/2026_1202_145923_B1.html
+20261202T2311_9.88_125.89,2026-12-02T23:11:00+08:00,9.88,125.89,77.0,1.7,009 km N 80° W of Del Carmen (Surigao Del Norte),2026_Earthquake_Information/December/2026_1202_151137_B1.html
