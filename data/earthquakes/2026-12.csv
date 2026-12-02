@@ -72,7 +72,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261202T0126_8.19_122.78,2026-12-02T01:26:00+08:00,8.19,122.78,33.0,1.7,010 km N 17° E of Salug (Zamboanga Del Norte),2026_Earthquake_Information/December/2026_1201_172607_B1.html
 20261202T0401_17.99_120.2,2026-12-02T04:01:00+08:00,17.99,120.2,3.0,3.3,030 km N 76° W of Badoc (Ilocos Norte),2026_Earthquake_Information/December/2026_1201_200118_B2.html
 20261202T0431_6.32_126.01,2026-12-02T04:31:00+08:00,6.32,126.01,131.0,1.6,037 km N 69° E of Don Marcelino (Davao Occidental),2026_Earthquake_Information/December/2026_1201_203104_B2.html
-20261202T0440_12.25_121.45,2026-12-02T04:40:00+08:00,12.25,121.45,3.0,1.4,014 km S 56° E of Bulalacao (Oriental Mindoro),2026_Earthquake_Information/December/2026_1201_204040_B1.html
+20261202T0440_12.19_121.46,2026-12-02T04:40:00+08:00,12.19,121.46,20.0,1.5,020 km S 39° E of Bulalacao (Oriental Mindoro),2026_Earthquake_Information/December/2026_1201_204039_B2.html
 20261202T0449_12.21_121.44,2026-12-02T04:49:00+08:00,12.21,121.44,12.0,1.8,017 km S 40° E of Bulalacao (Oriental Mindoro),2026_Earthquake_Information/December/2026_1201_204926_B2.html
 20261202T0505_13.68_120.99,2026-12-02T05:05:00+08:00,13.68,120.99,6.0,2.2,009 km S 33° E of Mabini (Batangas),2026_Earthquake_Information/December/2026_1201_210556_B2.html
 20261202T0508_19.24_121.07,2026-12-02T05:08:00+08:00,19.24,121.07,15.0,3.6,021 km N 44° W of Dalupiri Island (Calayan) (Cagayan),2026_Earthquake_Information/December/2026_1201_210839_B2.html
@@ -108,3 +108,4 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261203T0024_8.52_127.46,2026-12-03T00:24:00+08:00,8.52,127.46,30.0,2.2,125 km N 82° E of Hinatuan (Surigao Del Sur),2026_Earthquake_Information/December/2026_1202_162440_B1.html
 20261203T0031_20.2_121.39,2026-12-03T00:31:00+08:00,20.2,121.39,30.0,2.4,053 km S 74° W of Sabtang (Batanes),2026_Earthquake_Information/December/2026_1202_163135_B1.html
 20261203T0058_9.67_122.43,2026-12-03T00:58:00+08:00,9.67,122.43,31.0,1.5,009 km N 26° W of Hinoba-an (Negros Occidental),2026_Earthquake_Information/December/2026_1202_165813_B1.html
+20261203T0109_15.34_119.78,2026-12-03T01:09:00+08:00,15.34,119.78,16.0,2.9,018 km S 54° W of Palauig (Zambales),2026_Earthquake_Information/December/2026_1202_170950_B1.html
