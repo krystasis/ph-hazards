@@ -115,7 +115,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261203T0210_9.04_126.47,2026-12-03T02:10:00+08:00,9.04,126.47,23.0,2.2,022 km N 70° E of Bayabas (Surigao Del Sur),2026_Earthquake_Information/December/2026_1202_181026_B1.html
 20261203T0250_14.8_121.5,2026-12-03T02:50:00+08:00,14.8,121.5,35.0,1.5,014 km N 70° W of General Nakar (Quezon),2026_Earthquake_Information/December/2026_1202_185018_B1.html
 20261203T0341_6.36_126.73,2026-12-03T03:41:00+08:00,6.36,126.73,31.0,2.7,080 km S 66° E of Governor Generoso (Davao Oriental),2026_Earthquake_Information/December/2026_1202_194112_B1.html
-20261203T0350_9.07_123.46,2026-12-03T03:50:00+08:00,9.07,123.46,14.0,1.8,011 km S 22° W of San Juan (Siquijor),2026_Earthquake_Information/December/2026_1202_195016_B1.html
+20261203T0350_8.99_123.45,2026-12-03T03:50:00+08:00,8.99,123.45,13.0,1.8,019 km S 15° W of San Juan (Siquijor),2026_Earthquake_Information/December/2026_1202_195015_B2.html
 20261203T0354_13.4_123.45,2026-12-03T03:54:00+08:00,13.4,123.45,22.0,1.5,005 km S 79° E of City Of Iriga (Camarines Sur),2026_Earthquake_Information/December/2026_1202_195417_B1.html
 20261203T0357_16.87_121.51,2026-12-03T03:57:00+08:00,16.87,121.51,17.0,1.5,006 km S 18° E of Alfonso Lista (Ifugao),2026_Earthquake_Information/December/2026_1202_195740_B1.html
 20261203T0407_2.62_126.63,2026-12-03T04:07:00+08:00,2.62,126.63,52.0,5.0,336 km S 23° E of Balut Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/December/2026_1202_200712_B1.html
@@ -151,3 +151,4 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261203T2009_17.47_120.8,2026-12-03T20:09:00+08:00,17.47,120.8,14.0,2.8,005 km N 64° E of Sallapadan (Abra),2026_Earthquake_Information/December/2026_1203_120935_B1.html
 20261203T2059_6.32_126.35,2026-12-03T20:59:00+08:00,6.32,126.35,125.0,2.8,048 km S 39° E of Governor Generoso (Davao Oriental),2026_Earthquake_Information/December/2026_1203_125903_B1.html
 20261203T2106_13.52_120.66,2026-12-03T21:06:00+08:00,13.52,120.66,110.0,3.4,011 km N 40° W of Abra De Ilog (Occidental Mindoro),2026_Earthquake_Information/December/2026_1203_130644_B2.html
+20261203T2134_7.15_125.77,2026-12-03T21:34:00+08:00,7.15,125.77,60.0,2.8,011 km N 40° E of Island Garden City Of Samal (Davao Del Norte),2026_Earthquake_Information/December/2026_1203_133416_B1.html
