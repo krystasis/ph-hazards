@@ -105,7 +105,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261202T2359_2.45_126.37,2026-12-02T23:59:00+08:00,2.45,126.37,20.0,5.1,345 km S 18° E of Balut Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/December/2026_1202_155933_B2.html
 20261203T0010_5.72_126.36,2026-12-03T00:10:00+08:00,5.72,126.36,32.0,2.1,082 km S 75° E of Jose Abad Santos (Davao Occidental),2026_Earthquake_Information/December/2026_1202_161000_B1.html
 20261203T0019_6.65_126.45,2026-12-03T00:19:00+08:00,6.65,126.45,6.0,2.0,042 km S 38° E of City Of Mati (Davao Oriental),2026_Earthquake_Information/December/2026_1202_161905_B1.html
-20261203T0024_8.52_127.46,2026-12-03T00:24:00+08:00,8.52,127.46,30.0,2.2,125 km N 82° E of Hinatuan (Surigao Del Sur),2026_Earthquake_Information/December/2026_1202_162440_B1.html
+20261203T0024_8.55_127.3,2026-12-03T00:24:00+08:00,8.55,127.3,3.0,2.5,108 km N 79° E of Hinatuan (Surigao Del Sur),2026_Earthquake_Information/December/2026_1202_162441_B2.html
 20261203T0031_20.2_121.39,2026-12-03T00:31:00+08:00,20.2,121.39,30.0,2.4,053 km S 74° W of Sabtang (Batanes),2026_Earthquake_Information/December/2026_1202_163135_B1.html
 20261203T0058_9.67_122.43,2026-12-03T00:58:00+08:00,9.67,122.43,31.0,1.5,009 km N 26° W of Hinoba-an (Negros Occidental),2026_Earthquake_Information/December/2026_1202_165813_B1.html
 20261203T0109_15.34_119.78,2026-12-03T01:09:00+08:00,15.34,119.78,16.0,2.9,018 km S 54° W of Palauig (Zambales),2026_Earthquake_Information/December/2026_1202_170950_B1.html
@@ -152,3 +152,4 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261203T2059_6.32_126.35,2026-12-03T20:59:00+08:00,6.32,126.35,125.0,2.8,048 km S 39° E of Governor Generoso (Davao Oriental),2026_Earthquake_Information/December/2026_1203_125903_B1.html
 20261203T2106_13.52_120.66,2026-12-03T21:06:00+08:00,13.52,120.66,110.0,3.4,011 km N 40° W of Abra De Ilog (Occidental Mindoro),2026_Earthquake_Information/December/2026_1203_130644_B2.html
 20261203T2134_7.15_125.77,2026-12-03T21:34:00+08:00,7.15,125.77,60.0,2.8,011 km N 40° E of Island Garden City Of Samal (Davao Del Norte),2026_Earthquake_Information/December/2026_1203_133416_B1.html
+20261203T2200_6.22_126.86,2026-12-03T22:00:00+08:00,6.22,126.86,63.0,2.7,100 km S 61° E of Governor Generoso (Davao Oriental),2026_Earthquake_Information/December/2026_1203_140059_B1.html
