@@ -123,7 +123,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261203T0519_9.63_126.16,2026-12-03T05:19:00+08:00,9.63,126.16,32.0,1.4,017 km S 03° E of General Luna (Surigao Del Norte),2026_Earthquake_Information/December/2026_1202_211959_B1.html
 20261203T0545_17.5_120.15,2026-12-03T05:45:00+08:00,17.5,120.15,24.0,2.0,025 km S 66° W of Santa Catalina (Ilocos Sur),2026_Earthquake_Information/December/2026_1202_214550_B1.html
 20261203T0554_5.98_126.21,2026-12-03T05:54:00+08:00,5.98,126.21,106.0,2.2,062 km S 68° E of Don Marcelino (Davao Occidental),2026_Earthquake_Information/December/2026_1202_215423_B1.html
-20261203T0604_12.9_123.08,2026-12-03T06:04:00+08:00,12.9,123.08,13.0,1.7,018 km West of Claveria (Masbate),2026_Earthquake_Information/December/2026_1202_220424_B1.html
+20261203T0604_12.83_123.04,2026-12-03T06:04:00+08:00,12.83,123.04,12.0,1.8,024 km S 70° W of Claveria (Masbate),2026_Earthquake_Information/December/2026_1202_220423_B2.html
 20261203T0610_7.12_125.49,2026-12-03T06:10:00+08:00,7.12,125.49,19.0,1.8,025 km N 79° W of Island Garden City Of Samal (Davao Del Norte),2026_Earthquake_Information/December/2026_1202_221009_B1.html
 20261203T0626_16.95_121.32,2026-12-03T06:26:00+08:00,16.95,121.32,20.0,1.4,003 km S 13° W of Aguinaldo (Ifugao),2026_Earthquake_Information/December/2026_1202_222637_B1.html
 20261203T0650_7.65_126.37,2026-12-03T06:50:00+08:00,7.65,126.37,21.0,1.6,018 km S 32° W of Cateel (Davao Oriental),2026_Earthquake_Information/December/2026_1202_225055_B1.html
@@ -153,3 +153,4 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261203T2106_13.52_120.66,2026-12-03T21:06:00+08:00,13.52,120.66,110.0,3.4,011 km N 40° W of Abra De Ilog (Occidental Mindoro),2026_Earthquake_Information/December/2026_1203_130644_B2.html
 20261203T2134_7.15_125.77,2026-12-03T21:34:00+08:00,7.15,125.77,60.0,2.8,011 km N 40° E of Island Garden City Of Samal (Davao Del Norte),2026_Earthquake_Information/December/2026_1203_133416_B1.html
 20261203T2200_6.22_126.86,2026-12-03T22:00:00+08:00,6.22,126.86,63.0,2.7,100 km S 61° E of Governor Generoso (Davao Oriental),2026_Earthquake_Information/December/2026_1203_140059_B1.html
+20261203T2228_14.41_123.08,2026-12-03T22:28:00+08:00,14.41,123.08,12.0,1.5,016 km S 63° E of Tinaga Island (Vinzons) (Camarines Norte),2026_Earthquake_Information/December/2026_1203_142800_B1.html
