@@ -154,7 +154,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261203T2134_7.16_125.77,2026-12-03T21:34:00+08:00,7.16,125.77,58.0,2.9,011 km N 36° E of Island Garden City Of Samal (Davao Del Norte),2026_Earthquake_Information/December/2026_1203_133417_B2.html
 20261203T2200_6.22_126.86,2026-12-03T22:00:00+08:00,6.22,126.86,63.0,2.7,100 km S 61° E of Governor Generoso (Davao Oriental),2026_Earthquake_Information/December/2026_1203_140059_B1.html
 20261203T2228_14.41_123.08,2026-12-03T22:28:00+08:00,14.41,123.08,12.0,1.5,016 km S 63° E of Tinaga Island (Vinzons) (Camarines Norte),2026_Earthquake_Information/December/2026_1203_142800_B1.html
-20261203T2245_7.57_126.54,2026-12-03T22:45:00+08:00,7.57,126.54,131.0,2.2,002 km S 87° W of Baganga (Davao Oriental),2026_Earthquake_Information/December/2026_1203_144540_B1.html
+20261203T2245_7.48_126.58,2026-12-03T22:45:00+08:00,7.48,126.58,142.0,2.2,011 km S 10° E of Baganga (Davao Oriental),2026_Earthquake_Information/December/2026_1203_144539_B2.html
 20261203T2351_14.98_125.09,2026-12-03T23:51:00+08:00,14.98,125.09,78.0,2.5,143 km N 44° E of Pandan (Catanduanes),2026_Earthquake_Information/December/2026_1203_155138_B1.html
 20261204T0050_5.85_126.59,2026-12-04T00:50:00+08:00,5.85,126.59,15.0,3.5,105 km S 86° E of Jose Abad Santos (Davao Occidental),2026_Earthquake_Information/December/2026_1203_165042_B2.html
 20261204T0112_17.14_120.28,2026-12-04T01:12:00+08:00,17.14,120.28,29.0,1.6,018 km S 80° W of City Of Candon (Ilocos Sur),2026_Earthquake_Information/December/2026_1203_171222_B2.html
@@ -197,3 +197,4 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261204T1955_14.76_119.95,2026-12-04T19:55:00+08:00,14.76,119.95,34.0,1.7,025 km S 36° W of San Antonio (Zambales),2026_Earthquake_Information/December/2026_1204_115524_B1.html
 20261204T2104_12.93_123.1,2026-12-04T21:04:00+08:00,12.93,123.1,9.0,1.7,016 km N 81° W of Claveria (Masbate),2026_Earthquake_Information/December/2026_1204_130431_B1.html
 20261204T2109_17.05_121.84,2026-12-04T21:09:00+08:00,17.05,121.84,30.0,1.9,001 km S 83° E of Gamu (Isabela),2026_Earthquake_Information/December/2026_1204_130945_B1.html
+20261204T2135_16.94_120.34,2026-12-04T21:35:00+08:00,16.94,120.34,21.0,2.3,010 km N 61° W of Bangar (La Union),2026_Earthquake_Information/December/2026_1204_133541_B1.html
