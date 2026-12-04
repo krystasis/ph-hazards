@@ -158,7 +158,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261203T2351_14.98_125.09,2026-12-03T23:51:00+08:00,14.98,125.09,78.0,2.5,143 km N 44° E of Pandan (Catanduanes),2026_Earthquake_Information/December/2026_1203_155138_B1.html
 20261204T0050_5.85_126.59,2026-12-04T00:50:00+08:00,5.85,126.59,15.0,3.5,105 km S 86° E of Jose Abad Santos (Davao Occidental),2026_Earthquake_Information/December/2026_1203_165042_B2.html
 20261204T0112_17.14_120.28,2026-12-04T01:12:00+08:00,17.14,120.28,29.0,1.6,018 km S 80° W of City Of Candon (Ilocos Sur),2026_Earthquake_Information/December/2026_1203_171222_B2.html
-20261204T0140_5.48_125.29,2026-12-04T01:40:00+08:00,5.48,125.29,34.0,2.2,016 km N 63° W of Balut Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/December/2026_1203_174059_B1F.html
+20261204T0141_5.54_125.32,2026-12-04T01:41:00+08:00,5.54,125.32,20.0,2.2,018 km N 38° W of Balut Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/December/2026_1203_174101_B2.html
 20261204T0218_5.67_125.65,2026-12-04T02:18:00+08:00,5.67,125.65,55.0,1.8,027 km S 01° E of Jose Abad Santos (Davao Occidental),2026_Earthquake_Information/December/2026_1203_181858_B1.html
 20261204T0236_5.56_125.43,2026-12-04T02:36:00+08:00,5.56,125.43,31.0,2.1,011 km N 27° W of Sarangani Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/December/2026_1203_183651_B1F.html
 20261204T0402_5.53_125.4,2026-12-04T04:02:00+08:00,5.53,125.4,28.0,1.7,010 km N 51° W of Sarangani Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/December/2026_1203_200235_B2F.html
@@ -198,3 +198,5 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261204T2104_12.93_123.1,2026-12-04T21:04:00+08:00,12.93,123.1,9.0,1.7,016 km N 81° W of Claveria (Masbate),2026_Earthquake_Information/December/2026_1204_130431_B1.html
 20261204T2109_17.05_121.84,2026-12-04T21:09:00+08:00,17.05,121.84,30.0,1.9,001 km S 83° E of Gamu (Isabela),2026_Earthquake_Information/December/2026_1204_130945_B1.html
 20261204T2135_16.94_120.34,2026-12-04T21:35:00+08:00,16.94,120.34,21.0,2.3,010 km N 61° W of Bangar (La Union),2026_Earthquake_Information/December/2026_1204_133541_B1.html
+20261204T2140_20.48_121.29,2026-12-04T21:40:00+08:00,20.48,121.29,31.0,2.9,064 km N 75° W of Sabtang (Batanes),2026_Earthquake_Information/December/2026_1204_134000_B1.html
+20261204T2144_5.57_125.35,2026-12-04T21:44:00+08:00,5.57,125.35,26.0,2.2,017 km N 52° W of Sarangani Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/December/2026_1204_134421_B1F.html
