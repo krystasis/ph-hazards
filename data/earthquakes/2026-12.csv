@@ -170,7 +170,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261204T0623_9.55_125.44,2026-12-04T06:23:00+08:00,9.55,125.44,20.0,3.3,009 km N 86° W of Mainit (Surigao Del Norte),2026_Earthquake_Information/December/2026_1203_222306_B2.html
 20261204T0630_18.53_121.21,2026-12-04T06:30:00+08:00,18.53,121.21,2.0,3.0,004 km S 46° W of Sanchez-mira (Cagayan),2026_Earthquake_Information/December/2026_1203_223050_B1.html
 20261204T0639_12.87_122.82,2026-12-04T06:39:00+08:00,12.87,122.82,9.0,1.6,033 km S 31° W of San Pascual (Masbate),2026_Earthquake_Information/December/2026_1203_223916_B2.html
-20261204T0656_8.93_122.82,2026-12-04T06:56:00+08:00,8.93,122.82,33.0,2.1,028 km S 58° W of Siaton (Negros Oriental),2026_Earthquake_Information/December/2026_1203_225640_B1.html
+20261204T0656_8.75_122.89,2026-12-04T06:56:00+08:00,8.75,122.89,19.0,2.2,035 km N 41° W of Manukan (Zamboanga Del Norte),2026_Earthquake_Information/December/2026_1203_225643_B2.html
 20261204T0841_7.49_126.09,2026-12-04T08:41:00+08:00,7.49,126.09,32.0,1.8,009 km S 37° W of New Bataan (Davao De Oro),2026_Earthquake_Information/December/2026_1204_004120_B1.html
 20261204T0914_7.93_126.44,2026-12-04T09:14:00+08:00,7.93,126.44,61.0,2.5,009 km N 45° E of Boston (Davao Oriental),2026_Earthquake_Information/December/2026_1204_011441_B2.html
 20261204T0936_9.09_126.34,2026-12-04T09:36:00+08:00,9.09,126.34,2.0,2.4,015 km N 26° E of Bayabas (Surigao Del Sur),2026_Earthquake_Information/December/2026_1204_013626_B2.html
@@ -209,3 +209,4 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261205T0027_13.54_125.64,2026-12-05T00:27:00+08:00,13.54,125.64,40.0,2.1,124 km N 27° E of Palapag (Northern Samar),2026_Earthquake_Information/December/2026_1204_162714_B1.html
 20261205T0045_7.68_122.37,2026-12-05T00:45:00+08:00,7.68,122.37,33.0,1.6,010 km N 78° W of Roseller Lim (Zamboanga Sibugay),2026_Earthquake_Information/December/2026_1204_164551_B1.html
 20261205T0058_11.52_124.41,2026-12-05T00:58:00+08:00,11.52,124.41,5.0,3.1,005 km S 10° E of Naval (Biliran),2026_Earthquake_Information/December/2026_1204_165808_B1F.html
+20261205T0127_11.37_124.66,2026-12-05T01:27:00+08:00,11.37,124.66,37.0,1.6,008 km N 10° E of Capoocan (Leyte),2026_Earthquake_Information/December/2026_1204_172752_B1.html
