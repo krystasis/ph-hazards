@@ -258,7 +258,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261206T0210_16.96_121.42,2026-12-06T02:10:00+08:00,16.96,121.42,21.0,2.0,011 km S 77° E of Aguinaldo (Ifugao),2026_Earthquake_Information/December/2026_1205_181023_B2.html
 20261206T0216_18.16_120.77,2026-12-06T02:16:00+08:00,18.16,120.77,51.0,2.0,006 km N 74° W of Carasi (Ilocos Norte),2026_Earthquake_Information/December/2026_1205_181638_B2.html
 20261206T0222_5.53_125.22,2026-12-06T02:22:00+08:00,5.53,125.22,21.0,2.3,026 km N 60° W of Balut Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/December/2026_1205_182201_B1F.html
-20261206T0223_10.71_125.03,2026-12-06T02:23:00+08:00,10.71,125.03,3.0,2.5,005 km S 26° E of Abuyog (Leyte),2026_Earthquake_Information/December/2026_1205_182346_B1.html
+20261206T0223_10.7_125.01,2026-12-06T02:23:00+08:00,10.7,125.01,3.0,2.5,005 km S 18° W of Abuyog (Leyte),2026_Earthquake_Information/December/2026_1205_182346_B2.html
 20261206T0236_17.59_120.78,2026-12-06T02:36:00+08:00,17.59,120.78,32.0,1.6,006 km S 64° E of Lagangilang (Abra),2026_Earthquake_Information/December/2026_1205_183601_B1.html
 20261206T0252_7.19_126.52,2026-12-06T02:52:00+08:00,7.19,126.52,13.0,2.7,003 km S 49° W of Manay (Davao Oriental),2026_Earthquake_Information/December/2026_1205_185259_B1.html
 20261206T0326_9.46_126.0,2026-12-06T03:26:00+08:00,9.46,126.0,28.0,2.1,011 km N 30° E of Carrascal (Surigao Del Sur),2026_Earthquake_Information/December/2026_1205_192604_B2.html
@@ -314,3 +314,4 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261207T0043_5.89_126.68,2026-12-07T00:43:00+08:00,5.89,126.68,24.0,2.8,108 km S 38° E of Governor Generoso (Davao Oriental),2026_Earthquake_Information/December/2026_1206_164331_B1.html
 20261207T0104_18.47_120.97,2026-12-07T01:04:00+08:00,18.47,120.97,3.0,2.5,008 km N 85° E of Adams (Ilocos Norte),2026_Earthquake_Information/December/2026_1206_170400_B1.html
 20261207T0146_20.46_121.93,2026-12-07T01:46:00+08:00,20.46,121.93,82.0,1.8,004 km N 79° W of Basco (Batanes),2026_Earthquake_Information/December/2026_1206_174630_B1.html
+20261207T0211_8.22_126.63,2026-12-07T02:11:00+08:00,8.22,126.63,14.0,1.9,031 km N 49° E of Lingig (Surigao Del Sur),2026_Earthquake_Information/December/2026_1206_181137_B1.html
