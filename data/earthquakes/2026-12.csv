@@ -299,7 +299,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261206T2021_5.88_124.56,2026-12-06T20:21:00+08:00,5.88,124.56,8.0,2.7,014 km S 31° W of Kiamba (Sarangani),2026_Earthquake_Information/December/2026_1206_122139_B1.html
 20261206T2023_5.83_124.53,2026-12-06T20:23:00+08:00,5.83,124.53,10.0,2.6,020 km S 31° W of Kiamba (Sarangani),2026_Earthquake_Information/December/2026_1206_122344_B2.html
 20261206T2047_5.85_124.58,2026-12-06T20:47:00+08:00,5.85,124.58,10.0,2.3,016 km S 17° W of Kiamba (Sarangani),2026_Earthquake_Information/December/2026_1206_124746_B1.html
-20261206T2050_5.82_124.47,2026-12-06T20:50:00+08:00,5.82,124.47,10.0,2.4,026 km S 42° W of Kiamba (Sarangani),2026_Earthquake_Information/December/2026_1206_125012_B1.html
+20261206T2050_5.85_124.55,2026-12-06T20:50:00+08:00,5.85,124.55,13.0,2.4,017 km S 29° W of Kiamba (Sarangani),2026_Earthquake_Information/December/2026_1206_125013_B2.html
 20261206T2057_13.63_120.66,2026-12-06T20:57:00+08:00,13.63,120.66,93.0,2.2,022 km S 08° E of Calatagan (Batangas),2026_Earthquake_Information/December/2026_1206_125720_B1.html
 20261206T2208_11.36_124.71,2026-12-06T22:08:00+08:00,11.36,124.71,3.0,2.5,010 km N 43° E of Capoocan (Leyte),2026_Earthquake_Information/December/2026_1206_140813_B2.html
 20261206T2225_5.32_125.18,2026-12-06T22:25:00+08:00,5.32,125.18,37.0,2.7,028 km S 69° W of Balut Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/December/2026_1206_142522_B2F.html
@@ -308,10 +308,10 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261206T2328_4.82_125.23,2026-12-06T23:28:00+08:00,4.82,125.23,28.0,3.7,069 km S 18° W of Balut Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/December/2026_1206_152829_B2F.html
 20261206T2353_12.88_122.9,2026-12-06T23:53:00+08:00,12.88,122.9,8.0,2.0,029 km S 17° W of San Pascual (Masbate),2026_Earthquake_Information/December/2026_1206_155307_B1.html
 20261207T0010_7.37_126.07,2026-12-07T00:10:00+08:00,7.37,126.07,34.0,2.2,008 km N 42° W of Maragusan (Davao De Oro),2026_Earthquake_Information/December/2026_1206_161006_B1.html
-20261207T0021_9.43_127.47,2026-12-07T00:21:00+08:00,9.43,127.47,34.0,3.6,140 km N 69° E of Bayabas (Surigao Del Sur),2026_Earthquake_Information/December/2026_1206_162120_B1.html
+20261207T0021_9.47_127.26,2026-12-07T00:21:00+08:00,9.47,127.26,15.0,3.8,120 km N 80° E of Cortes (Surigao Del Sur),2026_Earthquake_Information/December/2026_1206_162122_B2.html
 20261207T0029_13.41_120.86,2026-12-07T00:29:00+08:00,13.41,120.86,13.0,2.2,014 km S 45° W of Puerto Galera (Oriental Mindoro),2026_Earthquake_Information/December/2026_1206_162927_B1.html
-20261207T0042_12.16_123.94,2026-12-07T00:42:00+08:00,12.16,123.94,14.0,2.5,002 km N 49° E of Palanas (Masbate),2026_Earthquake_Information/December/2026_1206_164236_B1.html
-20261207T0043_5.89_126.68,2026-12-07T00:43:00+08:00,5.89,126.68,24.0,2.8,108 km S 38° E of Governor Generoso (Davao Oriental),2026_Earthquake_Information/December/2026_1206_164331_B1.html
+20261207T0042_12.14_123.94,2026-12-07T00:42:00+08:00,12.14,123.94,12.0,2.5,002 km S 79° E of Palanas (Masbate),2026_Earthquake_Information/December/2026_1206_164236_B2.html
+20261207T0043_5.85_126.66,2026-12-07T00:43:00+08:00,5.85,126.66,28.0,2.9,110 km S 36° E of Governor Generoso (Davao Oriental),2026_Earthquake_Information/December/2026_1206_164332_B2.html
 20261207T0104_18.47_120.97,2026-12-07T01:04:00+08:00,18.47,120.97,3.0,2.5,008 km N 85° E of Adams (Ilocos Norte),2026_Earthquake_Information/December/2026_1206_170400_B1.html
 20261207T0146_20.5_121.93,2026-12-07T01:46:00+08:00,20.5,121.93,72.0,2.0,007 km N 33° W of Basco (Batanes),2026_Earthquake_Information/December/2026_1206_174629_B2.html
 20261207T0211_8.22_126.63,2026-12-07T02:11:00+08:00,8.22,126.63,14.0,1.9,031 km N 49° E of Lingig (Surigao Del Sur),2026_Earthquake_Information/December/2026_1206_181137_B1.html
@@ -320,8 +320,8 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261207T0239_9.41_125.2,2026-12-07T02:39:00+08:00,9.41,125.2,100.0,2.1,032 km S 44° W of Malimono (Surigao Del Norte),2026_Earthquake_Information/December/2026_1206_183929_B1.html
 20261207T0308_17.64_120.67,2026-12-07T03:08:00+08:00,17.64,120.67,25.0,1.9,003 km N 44° E of Tayum (Abra),2026_Earthquake_Information/December/2026_1206_190859_B1.html
 20261207T0318_13.26_124.03,2026-12-07T03:18:00+08:00,13.26,124.03,20.0,1.7,013 km N 52° W of Rapu-rapu (Albay),2026_Earthquake_Information/December/2026_1206_191839_B1.html
-20261207T0328_8.59_121.53,2026-12-07T03:28:00+08:00,8.59,121.53,27.0,2.5,110 km N 38° W of Baliguian (Zamboanga Del Norte),2026_Earthquake_Information/December/2026_1206_192845_B1.html
-20261207T0420_13.62_120.14,2026-12-07T04:20:00+08:00,13.62,120.14,9.0,1.8,016 km S 49° W of Looc (Occidental Mindoro),2026_Earthquake_Information/December/2026_1206_202006_B1.html
+20261207T0328_8.65_121.57,2026-12-07T03:28:00+08:00,8.65,121.57,18.0,2.4,110 km S 22° E of Cagayancillo (Palawan),2026_Earthquake_Information/December/2026_1206_192844_B2.html
+20261207T0420_13.7_120.7,2026-12-07T04:20:00+08:00,13.7,120.7,129.0,1.6,016 km S 26° E of Calatagan (Batangas),2026_Earthquake_Information/December/2026_1206_202003_B2.html
 20261207T0420_5.78_125.43,2026-12-07T04:20:00+08:00,5.78,125.43,33.0,1.7,025 km S 79° E of Glan (Sarangani),2026_Earthquake_Information/December/2026_1206_202009_B1F.html
 20261207T0422_6.93_123.87,2026-12-07T04:22:00+08:00,6.93,123.87,33.0,1.6,023 km S 48° W of Datu Blah T. Sinsuat (Maguindanao Del Norte),2026_Earthquake_Information/December/2026_1206_202254_B1.html
 20261207T0622_13.68_125.68,2026-12-07T06:22:00+08:00,13.68,125.68,63.0,4.1,140 km S 85° E of Gigmoto (Catanduanes),2026_Earthquake_Information/December/2026_1206_222231_B2.html
@@ -329,7 +329,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261207T0748_11.2_124.07,2026-12-07T07:48:00+08:00,11.2,124.07,32.0,1.9,010 km S 54° E of Daanbantayan (Cebu),2026_Earthquake_Information/December/2026_1206_234816_B1.html
 20261207T0832_8.36_124.86,2026-12-07T08:32:00+08:00,8.36,124.86,32.0,1.4,002 km S 04° W of Manolo Fortich (Bukidnon),2026_Earthquake_Information/December/2026_1207_003218_B1.html
 20261207T0915_5.32_125.36,2026-12-07T09:15:00+08:00,5.32,125.36,35.0,1.9,013 km S 32° W of Balut Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/December/2026_1207_011553_B1F.html
-20261207T0930_13.91_120.49,2026-12-07T09:30:00+08:00,13.91,120.49,68.0,1.9,018 km N 61° W of Calatagan (Batangas),2026_Earthquake_Information/December/2026_1207_013015_B1.html
+20261207T0930_13.94_120.47,2026-12-07T09:30:00+08:00,13.94,120.47,74.0,1.6,021 km N 56° W of Calatagan (Batangas),2026_Earthquake_Information/December/2026_1207_013014_B2.html
 20261207T0949_5.34_126.6,2026-12-07T09:49:00+08:00,5.34,126.6,50.0,2.4,123 km S 59° E of Jose Abad Santos (Davao Occidental),2026_Earthquake_Information/December/2026_1207_014956_B1.html
 20261207T1020_13.8_120.43,2026-12-07T10:20:00+08:00,13.8,120.43,98.0,2.8,022 km N 64° E of Looc (Occidental Mindoro),2026_Earthquake_Information/December/2026_1207_022042_B1.html
 20261207T1046_8.45_125.89,2026-12-07T10:46:00+08:00,8.45,125.89,48.0,1.9,011 km S 53° W of San Francisco (Agusan Del Sur),2026_Earthquake_Information/December/2026_1207_024634_B1.html
