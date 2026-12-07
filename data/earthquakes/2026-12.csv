@@ -323,7 +323,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261207T0328_8.65_121.57,2026-12-07T03:28:00+08:00,8.65,121.57,18.0,2.4,110 km S 22° E of Cagayancillo (Palawan),2026_Earthquake_Information/December/2026_1206_192844_B2.html
 20261207T0420_13.7_120.7,2026-12-07T04:20:00+08:00,13.7,120.7,129.0,1.6,016 km S 26° E of Calatagan (Batangas),2026_Earthquake_Information/December/2026_1206_202003_B2.html
 20261207T0420_5.78_125.43,2026-12-07T04:20:00+08:00,5.78,125.43,33.0,1.7,025 km S 79° E of Glan (Sarangani),2026_Earthquake_Information/December/2026_1206_202009_B1F.html
-20261207T0422_6.93_123.87,2026-12-07T04:22:00+08:00,6.93,123.87,33.0,1.6,023 km S 48° W of Datu Blah T. Sinsuat (Maguindanao Del Norte),2026_Earthquake_Information/December/2026_1206_202254_B1.html
+20261207T0422_6.88_123.79,2026-12-07T04:22:00+08:00,6.88,123.79,30.0,1.6,033 km S 51° W of Datu Blah T. Sinsuat (Maguindanao Del Norte),2026_Earthquake_Information/December/2026_1206_202253_B2.html
 20261207T0622_13.68_125.68,2026-12-07T06:22:00+08:00,13.68,125.68,63.0,4.1,140 km S 85° E of Gigmoto (Catanduanes),2026_Earthquake_Information/December/2026_1206_222231_B2.html
 20261207T0720_7.42_121.82,2026-12-07T07:20:00+08:00,7.42,121.82,6.0,2.3,031 km N 64° W of Sibuco (Zamboanga Del Norte),2026_Earthquake_Information/December/2026_1206_232026_B2.html
 20261207T0748_11.0_124.03,2026-12-07T07:48:00+08:00,11.0,124.03,12.0,2.0,007 km S 50° E of City Of Bogo (Cebu),2026_Earthquake_Information/December/2026_1206_234819_B2F.html
@@ -364,3 +364,4 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261208T0137_16.98_120.11,2026-12-08T01:37:00+08:00,16.98,120.11,10.0,2.2,032 km N 65° W of Luna (La Union),2026_Earthquake_Information/December/2026_1207_173743_B1.html
 20261208T0212_18.2_120.09,2026-12-08T02:12:00+08:00,18.2,120.09,14.0,2.6,046 km N 65° W of Currimao (Ilocos Norte),2026_Earthquake_Information/December/2026_1207_181247_B1.html
 20261208T0217_5.33_125.34,2026-12-08T02:17:00+08:00,5.33,125.34,30.0,2.4,012 km S 45° W of Balut Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/December/2026_1207_181707_B1F.html
+20261208T0228_19.25_121.29,2026-12-08T02:28:00+08:00,19.25,121.29,24.0,2.3,018 km N 30° E of Dalupiri Island (Calayan) (Cagayan),2026_Earthquake_Information/December/2026_1207_182805_B1.html
