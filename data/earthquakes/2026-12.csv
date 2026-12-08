@@ -342,8 +342,8 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261207T1421_5.64_125.35,2026-12-07T14:21:00+08:00,5.64,125.35,28.0,1.8,022 km S 29° E of Glan (Sarangani),2026_Earthquake_Information/December/2026_1207_062118_B2F.html
 20261207T1535_5.73_124.68,2026-12-07T15:35:00+08:00,5.73,124.68,28.0,2.6,029 km S 13° E of Kiamba (Sarangani),2026_Earthquake_Information/December/2026_1207_073524_B2F.html
 20261207T1547_5.13_125.52,2026-12-07T15:47:00+08:00,5.13,125.52,21.0,2.6,033 km S 19° E of Balut Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/December/2026_1207_074741_B2F.html
-20261207T1808_8.68_127.19,2026-12-07T18:08:00+08:00,8.68,127.19,24.0,2.3,100 km N 70° E of Hinatuan (Surigao Del Sur),2026_Earthquake_Information/December/2026_1207_100849_B1.html
-20261207T1815_9.46_126.31,2026-12-07T18:15:00+08:00,9.46,126.31,15.0,2.3,024 km N 32° E of Cortes (Surigao Del Sur),2026_Earthquake_Information/December/2026_1207_101507_B1.html
+20261207T1808_8.67_127.12,2026-12-07T18:08:00+08:00,8.67,127.12,16.0,2.4,093 km N 69° E of Hinatuan (Surigao Del Sur),2026_Earthquake_Information/December/2026_1207_100850_B2.html
+20261207T1815_9.48_126.35,2026-12-07T18:15:00+08:00,9.48,126.35,17.0,2.3,028 km N 37° E of Cortes (Surigao Del Sur),2026_Earthquake_Information/December/2026_1207_101507_B2.html
 20261207T1852_12.2_121.45,2026-12-07T18:52:00+08:00,12.2,121.45,5.0,2.3,018 km S 41° E of Bulalacao (Oriental Mindoro),2026_Earthquake_Information/December/2026_1207_105257_B1.html
 20261207T1902_11.11_125.39,2026-12-07T19:02:00+08:00,11.11,125.39,7.0,2.0,000 km S 71° E of Balangiga (Eastern Samar),2026_Earthquake_Information/December/2026_1207_110209_B1.html
 20261207T2010_7.03_126.14,2026-12-07T20:10:00+08:00,7.03,126.14,39.0,2.4,012 km N 43° W of City Of Mati (Davao Oriental),2026_Earthquake_Information/December/2026_1207_121034_B1.html
@@ -393,3 +393,4 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261208T1541_11.64_124.36,2026-12-08T15:41:00+08:00,11.64,124.36,10.0,2.6,003 km N 41° W of Almeria (Biliran),2026_Earthquake_Information/December/2026_1208_074147_B1.html
 20261208T1612_9.49_123.89,2026-12-08T16:12:00+08:00,9.49,123.89,4.0,2.4,015 km S 27° W of Alburquerque (Bohol),2026_Earthquake_Information/December/2026_1208_081219_B1.html
 20261208T1647_19.09_121.09,2026-12-08T16:47:00+08:00,19.09,121.09,6.0,1.8,013 km S 81° W of Dalupiri Island (Calayan) (Cagayan),2026_Earthquake_Information/December/2026_1208_084742_B1.html
+20261208T1755_15.37_121.92,2026-12-08T17:55:00+08:00,15.37,121.92,11.0,2.5,049 km N 13° E of Panukulan (Quezon),2026_Earthquake_Information/December/2026_1208_095502_B1.html
