@@ -332,7 +332,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261207T0930_13.94_120.47,2026-12-07T09:30:00+08:00,13.94,120.47,74.0,1.6,021 km N 56° W of Calatagan (Batangas),2026_Earthquake_Information/December/2026_1207_013014_B2.html
 20261207T0949_5.32_126.43,2026-12-07T09:49:00+08:00,5.32,126.43,16.0,3.2,108 km S 81° E of Sarangani Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/December/2026_1207_014957_B2.html
 20261207T1020_13.8_120.43,2026-12-07T10:20:00+08:00,13.8,120.43,98.0,2.8,022 km N 64° E of Looc (Occidental Mindoro),2026_Earthquake_Information/December/2026_1207_022042_B1.html
-20261207T1046_8.45_125.89,2026-12-07T10:46:00+08:00,8.45,125.89,48.0,1.9,011 km S 53° W of San Francisco (Agusan Del Sur),2026_Earthquake_Information/December/2026_1207_024634_B1.html
+20261207T1046_8.45_125.88,2026-12-07T10:46:00+08:00,8.45,125.88,14.0,1.9,011 km East of Talacogon (Agusan Del Sur),2026_Earthquake_Information/December/2026_1207_024637_B2.html
 20261207T1056_10.35_125.18,2026-12-07T10:56:00+08:00,10.35,125.18,2.0,3.0,006 km S 23° W of Hinunangan (Southern Leyte),2026_Earthquake_Information/December/2026_1207_025637_B2F.html
 20261207T1129_5.61_124.23,2026-12-07T11:29:00+08:00,5.61,124.23,32.0,2.2,058 km S 30° W of Maitum (Sarangani),2026_Earthquake_Information/December/2026_1207_032903_B1.html
 20261207T1140_18.34_121.31,2026-12-07T11:40:00+08:00,18.34,121.31,18.0,1.5,004 km N 83° W of Luna (Apayao),2026_Earthquake_Information/December/2026_1207_034023_B1.html
@@ -378,3 +378,4 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261208T0755_8.87_122.22,2026-12-08T07:55:00+08:00,8.87,122.22,33.0,3.5,075 km S 38° W of Basay (Negros Oriental),2026_Earthquake_Information/December/2026_1207_235550_B2.html
 20261208T0852_5.55_125.31,2026-12-08T08:52:00+08:00,5.55,125.31,32.0,2.0,020 km N 38° W of Balut Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/December/2026_1208_005228_B1F.html
 20261208T0918_9.33_125.59,2026-12-08T09:18:00+08:00,9.33,125.59,34.0,1.5,008 km N 30° E of Santiago (Agusan Del Norte),2026_Earthquake_Information/December/2026_1208_011851_B1.html
+20261208T0943_11.9_125.39,2026-12-08T09:43:00+08:00,11.9,125.39,27.0,2.7,003 km S 86° W of Taft (Eastern Samar),2026_Earthquake_Information/December/2026_1208_014356_B1.html
