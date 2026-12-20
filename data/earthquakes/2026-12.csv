@@ -946,8 +946,8 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261219T1734_9.63_126.25,2026-12-19T17:34:00+08:00,9.63,126.25,18.0,3.3,020 km S 30° E of General Luna (Surigao Del Norte),2026_Earthquake_Information/December/2026_1219_093440_B2.html
 20261219T1740_12.9_123.03,2026-12-19T17:40:00+08:00,12.9,123.03,2.0,1.4,024 km S 89° W of Claveria (Masbate),2026_Earthquake_Information/December/2026_1219_094011_B1.html
 20261219T1745_9.57_126.24,2026-12-19T17:45:00+08:00,9.57,126.24,32.0,1.5,025 km S 22° E of General Luna (Surigao Del Norte),2026_Earthquake_Information/December/2026_1219_094521_B1.html
-20261219T1855_17.02_120.14,2026-12-19T18:55:00+08:00,17.02,120.14,26.0,1.6,032 km N 54° W of Luna (La Union),2026_Earthquake_Information/December/2026_1219_105538_B1.html
-20261219T1933_11.24_126.04,2026-12-19T19:33:00+08:00,11.24,126.04,4.0,2.6,039 km N 66° E of Mercedes (Eastern Samar),2026_Earthquake_Information/December/2026_1219_113303_B1.html
+20261219T1855_17.05_120.03,2026-12-19T18:55:00+08:00,17.05,120.03,18.0,2.0,043 km N 60° W of Luna (La Union),2026_Earthquake_Information/December/2026_1219_105537_B2.html
+20261219T1933_11.24_125.98,2026-12-19T19:33:00+08:00,11.24,125.98,13.0,2.8,033 km N 62° E of Mercedes (Eastern Samar),2026_Earthquake_Information/December/2026_1219_113304_B2.html
 20261219T1952_17.25_120.44,2026-12-19T19:52:00+08:00,17.25,120.44,12.0,1.4,004 km N 72° W of Banayoyo (Ilocos Sur),2026_Earthquake_Information/December/2026_1219_115205_B1.html
 20261219T2028_10.91_125.57,2026-12-19T20:28:00+08:00,10.91,125.57,31.0,1.4,021 km S 50° W of Guiuan (Eastern Samar),2026_Earthquake_Information/December/2026_1219_122809_B1.html
 20261219T2033_6.5_125.23,2026-12-19T20:33:00+08:00,6.5,125.23,25.0,1.8,014 km S 11° W of Kiblawan (Davao Del Sur),2026_Earthquake_Information/December/2026_1219_123340_B1.html
@@ -998,4 +998,11 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261220T1109_9.68_126.58,2026-12-20T11:09:00+08:00,9.68,126.58,33.0,1.8,048 km S 76° E of General Luna (Surigao Del Norte),2026_Earthquake_Information/December/2026_1220_030943_B1.html
 20261220T1118_17.19_121.96,2026-12-20T11:18:00+08:00,17.19,121.96,29.0,1.9,009 km N 59° E of City Of Ilagan (Isabela),2026_Earthquake_Information/December/2026_1220_031809_B1.html
 20261220T1154_8.11_126.76,2026-12-20T11:54:00+08:00,8.11,126.76,27.0,2.4,039 km N 78° E of Lingig (Surigao Del Sur),2026_Earthquake_Information/December/2026_1220_035458_B1.html
-20261220T1317_6.65_124.0,2026-12-20T13:17:00+08:00,6.65,124.0,4.0,2.2,008 km N 76° W of Lebak (Sultan Kudarat),2026_Earthquake_Information/December/2026_1220_051738_B1.html
+20261220T1317_6.65_124.0,2026-12-20T13:17:00+08:00,6.65,124.0,4.0,2.2,008 km N 76° W of Lebak (Sultan Kudarat),2026_Earthquake_Information/December/2026_1220_051738_B2F.html
+20261220T1354_11.24_126.12,2026-12-20T13:54:00+08:00,11.24,126.12,3.0,2.0,047 km N 70° E of Mercedes (Eastern Samar),2026_Earthquake_Information/December/2026_1220_055402_B1.html
+20261220T1433_19.21_121.25,2026-12-20T14:33:00+08:00,19.21,121.25,30.0,1.9,013 km N 23° E of Dalupiri Island (Calayan) (Cagayan),2026_Earthquake_Information/December/2026_1220_063315_B1.html
+20261220T1454_8.09_126.35,2026-12-20T14:54:00+08:00,8.09,126.35,77.0,1.6,009 km N 53° W of Lingig (Surigao Del Sur),2026_Earthquake_Information/December/2026_1220_065418_B1.html
+20261220T1531_12.98_120.97,2026-12-20T15:31:00+08:00,12.98,120.97,30.0,1.8,025 km N 54° E of Sablayan (Occidental Mindoro),2026_Earthquake_Information/December/2026_1220_073105_B1.html
+20261220T1717_5.61_125.39,2026-12-20T17:17:00+08:00,5.61,125.39,23.0,1.8,018 km N 29° W of Sarangani Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/December/2026_1220_091724_B1.html
+20261220T1718_7.71_121.74,2026-12-20T17:18:00+08:00,7.71,121.74,14.0,2.3,043 km N 89° W of Siocon (Zamboanga Del Norte),2026_Earthquake_Information/December/2026_1220_091846_B1.html
+20261220T1730_6.04_125.45,2026-12-20T17:30:00+08:00,6.04,125.45,33.0,1.6,019 km S 69° E of Alabel (Sarangani),2026_Earthquake_Information/December/2026_1220_093021_B1.html
