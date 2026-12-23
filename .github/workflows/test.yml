@@ -1,7 +1,7 @@
 name: test
 on:
   push:
-    paths: ["collector/**", "tests/**"]
+    paths: ["collector/**", "scripts/**", "tests/**", ".github/workflows/**"]
   pull_request:
 jobs:
   test:
