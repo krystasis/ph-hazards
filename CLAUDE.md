@@ -6,7 +6,8 @@
 ## 決まり
 - 有料の API・有料プランを足さない。
 - 取得元は `docs/sources/<key>.md` に robots / 規約 / 取り方を書いてから向ける。status が approved 以外の物は取らない。
-- 403 / 429 / challenge は即停止 + `state/<key>.json` に記録 + クールダウン(`collector/fetch.py`)。回避は書かない。
+- 拒否(401 / 403 / 407 / 429 / challenge)は即停止 + `state/<key>.json` と手元の台帳に記録 + クールダウン(`collector/fetch.py`)。回避は書かない。
+  5xx・通信断も同じ回の中でやり直さず、次に行ってよい時刻まで待つ。いつ行ってよいかの判定は `collector/due.py` だけに書く。
   GitHub の IP が拒否されたら、その取得元は止めたままにする。
 - TLS の検証は切らない。PHIVOLCS は中間証明書を送ってこないので、公開されている中間証明書を
   `collector/certs/` に同梱している(GlobalSign の 2 枚。期限は 2028-11-21 と、もう 1 枚は `openssl x509 -enddate` で確認。切れる前に差し替える)。河川水位のホストも同じ事情。
@@ -17,6 +18,11 @@
 **収集の登録上の正は GitHub Actions(`.github/workflows/collect.yml`)。** 手元のマシンの停電・回線断に左右されないようにするため。
 ただし GitHub の schedule は実測で 1 日 4〜7 回しか発火しないので、15 分間隔は Mac の予備(`scripts/fallback_collect.sh`、launchd、
 予備専用 clone `~/Library/Application Support/ph-hazards-fallback`)が実質担っている。両方の役割と故障の抜け方は `docs/ops.md`。
+
+- 予備は clone 本体に触らず、回ごとに一時の作業ツリーで収集 → 検証 → push する(`scripts/cycle.py`)。Actions と同時に取らないのは
+  origin の `refs/collect/lease`(`scripts/lease.py`)。origin を確かめられなければ取りに行かない。
+- **取得元や書き出すファイルを足すときは `collector/due.py` と `collector/verify.py` にも足す**(無いと commit の前に戻される)。
+- `scripts/cycle.py`・`scripts/lease.py` を変えても予備には自動で入らない(clone で `git pull --ff-only`)。`collector/` と `db/` は自動で入る。
 
 ## 場所の名寄せと D1 への書き出し
 - `vendor/psgc/` — PSGC の地域・州・市町(PyPI `psgc`、MIT)。四半期に 1 回差し替える。
@@ -44,6 +50,8 @@
     python3 -m unittest discover -s tests     # 実ページの切り抜きで解析を確認(通信なし)
     python3 -m collector.run                  # 1 回分(各取得元の最小間隔を守る)
     python3 -m collector.run --only phivolcs-eq --force
+    python3 -m collector.due                  # 取得元ごとに、いま取りに行ってよいか
+    python3 -m collector.verify               # 収集が書いた物の検証(commit の前に自動でも走る)
     python3 -m db.verify_local data               # D1 へ送る内容を手元の SQLite で検証
     python3 -m db.send data --dry-run             # 今回送る単位を見るだけ
     python3 -m db.send data                       # D1 へ送る(secrets が無ければ何もしない)
@@ -59,4 +67,4 @@
 - `data/volcano_alert/YYYY.csv` — 火山の警戒レベル(1 日 1 行)
 - `data/tcb/YYYY-MM.jsonl` — 台風公報の本文(整えた物)。発令中のみ。構造化は `collector/tcb_parse.py`(シグナルは実物で未確認。docs/sources/pagasa-tcb.md)
 - `data/hazard_susceptibility.csv` — 市町 × 層(洪水 100 年・土砂・高潮 SSA4)の危険度の面積率と区分。UP NOAH から非公開側で 1 回きりに作る派生物、ODbL(`.LICENSE`、docs/sources/noah.md)
-- `state/<key>.json` — etag、最終取得、クールダウン。Actions には永続ディスクが無いのでコミットする
+- `state/<key>.json` — etag、最終取得、クールダウン、続けて失敗した数と次に行ってよい時刻。Actions には永続ディスクが無いのでコミットする
