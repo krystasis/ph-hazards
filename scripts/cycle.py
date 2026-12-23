@@ -362,7 +362,8 @@ class Cycle:
             return
         self.tree.stage("d1")
         script = 'set -a; . "$1"; set +a; exec "$2" -m db.send data'
-        if self.child(["bash", "-c", script, "d1", str(env_file), sys.executable], min(D1_LIMIT, self.left())):
+        if self.child(["bash", "-c", script, "d1", str(env_file), sys.executable], min(D1_LIMIT, self.left()), {
+                "PH_HAZARDS_DEADLINE": str(self.lease.deadline), "PH_HAZARDS_PARENT_PID": str(os.getpid())}):
             log("⚠ db.send が失敗した(送れた分の manifest だけ残して、続きは次回)")
         paths = ["state/d1-manifest.json", "state/d1-usage.json"]
         paths = [p for p in paths if (self.tree.path / p).exists()]

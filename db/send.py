@@ -8,6 +8,9 @@
 - 送る単位(`db/export.plan()`)ごとに、全部の文が通ったときだけ manifest を進める。
   途中で失敗したら **そこで止めて 0 以外で終わる**。文は INSERT OR REPLACE か
   「範囲 DELETE → 入れ直し」なので、次の回が同じ単位を丸ごと送り直せばよい。
+- **時刻はデータ本体の後。** 取得元の時刻(source_status)と地区別の記録(source_unit_status)は、その取得元の
+  本体の単位が全部送れたときだけ送る(`Unit.needs`)。失敗・予算切れで本体が残れば、D1 の時刻は直前の確定した値のまま。
+- 実行権の期限(PH_HAZARDS_DEADLINE)を過ぎたら次の文を送らない。スリープ明けの古い実行が、新しい実行の後から書かないため。
 - 1 日に書ける行数には上限を置く(`state/d1-usage.json`)。無料枠は 1 日 10 万行で、
   しかも **アカウント全体で** 共有なので、既定は 6 万行に留める。
   上限に当たって止めるのは失敗ではない(0 で終わる)。
@@ -18,6 +21,7 @@
 
 環境変数: CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID / D1_DATABASE_ID
           D1_DAILY_BUDGET / D1_FRESH_RESERVE / D1_EQ_ROWS_PER_RUN
+          D1_UNIT_STATUS=off で地区別の記録だけ送るのを止める(ほかの表には影響しない。docs/ops.md §12)
 """
 from __future__ import annotations
 
@@ -32,12 +36,14 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+from collector.fetch import Stopped, guard
 from .export import build, plan
 
 DEFAULT_BUDGET = 60_000   # 1 日に書いてよい rows_written。無料枠 10 万をもう 1 つのアプリと分ける
 DEFAULT_RESERVE = 10_000  # そのうち、新しいデータのために空けておく分(過去分はここまで来たら止める)
 DEFAULT_EQ_ROWS = 4_000   # 1 回で送る過去分の地震の上限(1 回の実行を長くしすぎない)
 DEFAULT_COST = 5.0        # 地震 1 行あたりの rows_written。本体 + 主キー + 索引 3 本(実測 5.0)
+OFF = ("off", "0", "false", "no")
 ENV_KEYS = ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "D1_DATABASE_ID")
 
 
@@ -192,9 +198,14 @@ def send(units, transport, manifest: dict, usage: Usage, *, budget: int = DEFAUL
     """
     outcome = "done"
     sent_rows = 0
+    done: set[str] = set()
     for u in units:
+        if left := [k for k in u.needs if k not in done]:   # 並び順でも守っているが、順が変わっても時刻だけ進めない
+            log(f"D1: {u.key} は送らない(先に要る {left[0]} がまだ)")
+            continue
         if not u.statements:       # 送る物が無い単位も manifest は進める(直近でなくなった月の掃除など)
             u.apply(manifest)
+            done.add(u.key)
             continue
         limit = budget - reserve if u.backlog else budget
         # 上限の判定は単位の手前だけ(途中で切ると送った行が無駄になる)。
@@ -208,14 +219,16 @@ def send(units, transport, manifest: dict, usage: Usage, *, budget: int = DEFAUL
         rows_written = 0
         try:
             for s in u.statements:
+                guard()
                 n = transport.execute(s)
                 rows_written += n
                 usage.add(n)  # 文ごとに記録する。途中で落ちても今日書いた分を見失わない
-        except SendError as e:
+        except (SendError, Stopped) as e:
             log(f"D1: {u.key} の途中で失敗 → ここで止める(次の回が送り直す): {e}")
             outcome = "failed"
             break
         u.apply(manifest)
+        done.add(u.key)
         sent_rows += u.rows
         if u.backlog:
             usage.measure(u.rows, rows_written)
@@ -250,7 +263,8 @@ def main(argv=None) -> int:
 
     mpath, upath = Path(args.manifest), Path(args.usage)
     manifest = json.loads(mpath.read_text()) if mpath.exists() else {}
-    units = plan(build(Path(args.data), Path(args.state)), manifest, args.eq_rows)
+    units = plan(build(Path(args.data), Path(args.state)), manifest, args.eq_rows,
+                 unit_status=os.environ.get("D1_UNIT_STATUS", "").strip().lower() not in OFF)
 
     if args.dry_run:
         for u in units:

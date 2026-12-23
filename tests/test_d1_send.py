@@ -51,7 +51,8 @@ class Order(unittest.TestCase):
         tables["volcano_alert"][("Taal", "2026-09-21")] = {"volcano": "Taal", "date_pht": "2026-09-21", "alert_level": "1"}
         tables["source_status"][("phivolcs-eq",)] = {"source": "phivolcs-eq", "last_ok": "a", "last_fetch": "b", "note": "c"}
         keys = [u.key for u in plan(tables, {}) if u.statements]
-        self.assertEqual(keys[0], "source_status")          # 「○時○分現在」がいちばん先
+        self.assertGreater(keys.index("source_status:phivolcs-eq"), keys.index("earthquakes:2026-08"))   # 時刻は本体の後
+        self.assertLess(keys.index("source_status:phivolcs-eq"), keys.index("earthquakes:2026-07"))      # 過去分は待たない
         self.assertLess(keys.index("volcano_alert"), keys.index("earthquakes:2026-09"))
         eq = [k for k in keys if k.startswith("earthquakes:")]
         self.assertEqual(eq, ["earthquakes:2026-09", "earthquakes:2026-08",

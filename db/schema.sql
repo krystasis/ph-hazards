@@ -73,8 +73,22 @@ CREATE TABLE IF NOT EXISTS cyclone_bulletins (
 );
 
 -- 取得元ごとの鮮度。ページの「○時○分現在」と、外形監視が読む。
+-- その取得元のデータ本体が全部送れた後にだけ進む。古い実行が遅れて着いても last_fetch は戻らない(db/export.py)。
 CREATE TABLE IF NOT EXISTS source_status (
   source TEXT PRIMARY KEY, last_ok TEXT, last_fetch TEXT, note TEXT
+) WITHOUT ROWID;
+
+-- 地区 × 種類ごとの確認記録(いまは pagasa-regional の 5 地区 × advisories / outlook)。最新の 1 行だけ。履歴は state/<key>.json の git 履歴。
+-- outcome: issued = 発表あり / explicit_empty = ページが「発表なし」と明示 / unreachable = 取得不能 / unparseable = 解析不能 / blocked = 拒否。
+--   後ろの 3 つのとき ok_at・item_count・active_json は**最後に確認できた値**のまま(ゼロ件・解除という意味ではない)。
+-- 時刻は UTC の ISO 8601。1 度も確認できていなければ ok_at は ''、item_count と active_json は NULL。
+-- active_json は ok_at の時点でページに載っていた発表の id の JSON 配列。advisories.id と同じ値(outlook は '<region>:<issued_at>' 1 つ)。
+-- 出典の URL は https://www.pagasa.dost.gov.ph/regional-forecast/<unit>。
+-- この表だけは、送信の単位が自分で CREATE する(db/export.py の UNIT_STATUS_DDL と同じ形に保つ。理由と切り戻しは docs/ops.md §12)。
+CREATE TABLE IF NOT EXISTS source_unit_status (
+  source TEXT NOT NULL, unit TEXT NOT NULL, product TEXT NOT NULL, outcome TEXT NOT NULL,
+  checked_at TEXT NOT NULL, ok_at TEXT NOT NULL, item_count INTEGER, active_json TEXT, note TEXT,
+  PRIMARY KEY (source, unit, product)
 ) WITHOUT ROWID;
 
 -- 市町ごとの地震の頻度(50 km 圏、ベースレート)。「予知」ではなく「この土地はどれくらい揺れる場所か」。
