@@ -1160,7 +1160,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261223T0345_10.41_123.12,2026-12-23T03:45:00+08:00,10.41,123.12,5.0,2.6,011 km N 79° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1222_194535_B1.html
 20261223T0353_8.25_123.33,2026-12-23T03:53:00+08:00,8.25,123.33,10.0,2.4,011 km N 08° W of Dumingag (Zamboanga Del Sur),2026_Earthquake_Information/December/2026_1222_195327_B2.html
 20261223T0355_5.55_125.07,2026-12-23T03:55:00+08:00,5.55,125.07,11.0,1.9,033 km S 27° W of Glan (Sarangani),2026_Earthquake_Information/December/2026_1222_195544_B1F.html
-20261223T0405_2.58_122.29,2026-12-23T04:05:00+08:00,2.58,122.29,12.0,3.5,351 km S 35° E of South Ubian (Tawi-tawi),2026_Earthquake_Information/December/2026_1222_200534_B1.html
+20261223T0405_2.72_122.24,2026-12-23T04:05:00+08:00,2.72,122.24,2.0,3.5,336 km S 35° E of South Ubian (Tawi-tawi),2026_Earthquake_Information/December/2026_1222_200534_B2.html
 20261223T0413_10.42_123.18,2026-12-23T04:13:00+08:00,10.42,123.18,3.0,1.8,006 km N 45° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1222_201310_B1.html
 20261223T0446_10.41_123.13,2026-12-23T04:46:00+08:00,10.41,123.13,6.0,3.0,009 km N 74° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1222_204643_B1.html
 20261223T0447_12.56_125.07,2026-12-23T04:47:00+08:00,12.56,125.07,10.0,1.5,005 km N 75° W of Palapag (Northern Samar),2026_Earthquake_Information/December/2026_1222_204753_B1.html
@@ -1211,3 +1211,4 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261223T2338_10.27_123.22,2026-12-23T23:38:00+08:00,10.27,123.22,13.0,1.6,013 km S 03° E of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1223_153822_B1.html
 20261223T2346_5.96_126.8,2026-12-23T23:46:00+08:00,5.96,126.8,54.0,3.8,111 km S 46° E of Governor Generoso (Davao Oriental),2026_Earthquake_Information/December/2026_1223_154643_B1.html
 20261223T2357_5.41_125.09,2026-12-23T23:57:00+08:00,5.41,125.09,36.0,2.0,037 km N 90° W of Balut Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/December/2026_1223_155758_B1F.html
+20261224T0047_17.12_119.85,2026-12-24T00:47:00+08:00,17.12,119.85,4.0,2.3,064 km S 85° W of City Of Candon (Ilocos Sur),2026_Earthquake_Information/December/2026_1223_164707_B1.html
