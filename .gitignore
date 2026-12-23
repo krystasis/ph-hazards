@@ -5,3 +5,4 @@ __pycache__/
 failed/
 logs/
 state/*.tmp
+data/**/*.tmp

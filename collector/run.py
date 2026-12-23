@@ -11,17 +11,21 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import pagasa_dams, pagasa_ffws, pagasa_regional, pagasa_tcb, phivolcs_eq, phivolcs_volcano, tcb_parse
-from .fetch import Blocked, fetch, in_cooldown, load_state, save_state
+from . import due, ledger, pagasa_dams, pagasa_ffws, pagasa_regional, pagasa_tcb, phivolcs_eq, phivolcs_volcano, tcb_parse
+from .fetch import Blocked, Stopped, fetch, load_state, save_state
 from .store import DATA, append_jsonl, replace_csv, upsert_csv
 
 PHT = timezone(timedelta(hours=8))
 PAUSE_SEC = 2  # 同じホストへ続けて行くときの間隔
 
 
-def _due(state: dict, now: datetime, min_interval_min: int, force: bool) -> bool:
-    last = state.get("last_fetch")
-    return force or not last or now - datetime.fromisoformat(last) >= timedelta(minutes=min_interval_min)
+def _skip(key: str, state: dict, now: datetime, force: bool) -> str | None:
+    """見送るなら理由(cooldown / not due)、取りに行くなら None。判定は collector/due.py(state と手元の台帳の両方を見る)。
+
+    state に地域ごとの記録(units)があれば、1 つでも対象の地域があれば None。
+    """
+    todo = due.plan(key, state, ledger.read(key), now, force)
+    return None if any(d.ok for d in todo) else todo[0].reason
 
 
 def _finish(key: str, state: dict, now: datetime, resp, ok: bool, note: str) -> None:
@@ -31,6 +35,8 @@ def _finish(key: str, state: dict, now: datetime, resp, ok: bool, note: str) -> 
     if ok and resp.status == 200:
         state["etag"], state["last_modified"] = resp.etag, resp.last_modified
         state["last_ok"] = now.isoformat()
+    for f in ("last_attempt", "fails", "next_ok_at", "last_error"):  # 失敗が続いていた間の記録(fetch.py)
+        state.pop(f, None)
     save_state(key, state)
 
 
@@ -46,10 +52,8 @@ def save_eq_months(rows: list[dict]) -> tuple[int, bool]:
 
 def run_eq(now, force) -> tuple[bool, str]:
     key, state = phivolcs_eq.KEY, load_state(phivolcs_eq.KEY)
-    if in_cooldown(state, now):
-        return True, "cooldown"
-    if not _due(state, now, phivolcs_eq.MIN_INTERVAL_MIN, force):
-        return True, "not due"
+    if why := _skip(key, state, now, force):
+        return True, why
     resp = fetch(key, phivolcs_eq.URL, state, now)
     if resp.status == 304:
         _finish(key, state, now, resp, True, "304")
@@ -64,10 +68,8 @@ def run_eq(now, force) -> tuple[bool, str]:
 
 def run_dams(now, force) -> tuple[bool, str]:
     key, state = pagasa_dams.KEY, load_state(pagasa_dams.KEY)
-    if in_cooldown(state, now):
-        return True, "cooldown"
-    if not _due(state, now, pagasa_dams.MIN_INTERVAL_MIN, force):
-        return True, "not due"
+    if why := _skip(key, state, now, force):
+        return True, why
     resp = fetch(key, pagasa_dams.URL, state, now)
     if resp.status == 304:
         _finish(key, state, now, resp, True, "304")
@@ -104,16 +106,14 @@ def save_outlook(page: str, region: str, now: datetime) -> int | None:
 
 def run_regional(now, force) -> tuple[bool, str]:
     key, state = pagasa_regional.KEY, load_state(pagasa_regional.KEY)
-    if in_cooldown(state, now):
-        return True, "cooldown"
-    if not _due(state, now, pagasa_regional.MIN_INTERVAL_MIN, force):
-        return True, "not due"
+    if why := _skip(key, state, now, force):
+        return True, why
     fallback = now.astimezone(PHT).isoformat()
     total = fresh = pages_ok = 0
     outlook_ok = outlook_new = 0
     resp = None
     for region in pagasa_regional.REGIONS:
-        resp = fetch(key, pagasa_regional.BASE + region, {}, now)  # 動的ページなので条件付き GET は使わない
+        resp = fetch(key, pagasa_regional.BASE + region, {}, now, unit=region)  # 動的ページなので条件付き GET は使わない
         # タブの入れ物(#thunderstorms)が見つからなければレイアウトが変わっている。
         if 'id="thunderstorms"' in resp.text and 'id="rainfalls"' in resp.text:
             pages_ok += 1
@@ -182,10 +182,8 @@ def signal_watch(stored: list[dict], state: dict, now: datetime) -> tuple[int, b
 
 def run_tcb(now, force) -> tuple[bool, str]:
     key, state = pagasa_tcb.KEY, load_state(pagasa_tcb.KEY)
-    if in_cooldown(state, now):
-        return True, "cooldown"
-    if not _due(state, now, pagasa_tcb.MIN_INTERVAL_MIN, force):
-        return True, "not due"
+    if why := _skip(key, state, now, force):
+        return True, why
     resp = fetch(key, pagasa_tcb.URL, {}, now)
     ok = "Tropical Cyclone" in resp.text
     stored: list[dict] = []
@@ -209,10 +207,8 @@ def run_tcb(now, force) -> tuple[bool, str]:
 
 def run_ffws(now, force) -> tuple[bool, str]:
     key, state = pagasa_ffws.KEY, load_state(pagasa_ffws.KEY)
-    if in_cooldown(state, now):
-        return True, "cooldown"
-    if not _due(state, now, pagasa_ffws.MIN_INTERVAL_MIN, force):
-        return True, "not due"
+    if why := _skip(key, state, now, force):
+        return True, why
     at = pagasa_ffws.slot(now.astimezone(PHT))
     resp = fetch(key, pagasa_ffws.URL, {}, now, form={"ymdhm": at.strftime("%Y%m%d%H%M")})
     rows = pagasa_ffws.parse(resp.text, at)
@@ -234,10 +230,8 @@ def run_ffws(now, force) -> tuple[bool, str]:
 
 def run_volcano(now, force) -> tuple[bool, str]:
     key, state = phivolcs_volcano.KEY, load_state(phivolcs_volcano.KEY)
-    if in_cooldown(state, now):
-        return True, "cooldown"
-    if not _due(state, now, phivolcs_volcano.MIN_INTERVAL_MIN, force):
-        return True, "not due"
+    if why := _skip(key, state, now, force):
+        return True, why
     resp = fetch(key, phivolcs_volcano.URL, {}, now)
     today = now.astimezone(PHT).date()
     rows = phivolcs_volcano.parse(resp.text, today)
@@ -271,6 +265,10 @@ def main() -> int:
             continue
         try:
             ok, note = fn(now, args.force)
+        except Stopped as e:  # 実行権の期限切れ・親が居ない。残りの取得元にも行かない
+            print(f"[{key}] NG — 中断: {e}")
+            failed = True
+            break
         except Blocked as e:
             ok, note = False, f"停止: {e}"  # 初回は赤で気づけるようにする。以後はクールダウン中として緑。
         except Exception as e:  # noqa: BLE001 — 1 つの失敗で他の取得元を止めない
@@ -278,6 +276,9 @@ def main() -> int:
         print(f"[{key}] {'ok' if ok else 'NG'} — {note}")
         failed |= not ok
         time.sleep(PAUSE_SEC)
+    # 前の回が commit の前に止められていると、拒否の記録は手元の台帳にしか無い。state に写して共有する。
+    if shared := ledger.share(SOURCES):
+        print("手元の台帳にだけあったクールダウンを state に写した: " + "・".join(shared))
     return 1 if failed else 0
 
 
