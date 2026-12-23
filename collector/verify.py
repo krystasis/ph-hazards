@@ -8,7 +8,7 @@
 取りに行った時刻と拒否の記録だけを手元の台帳から state に写す。
 
 見ること: 変更が収集器の書く場所(data/ と state/)に限られる / 消えたファイルが無い / state の JSON が読め、
-クールダウンが短くなっていない / CSV のヘッダと列数が合い、行が急に減っていない / JSONL は追記だけで、足した行が読める。
+クールダウンが短くなっていない / 地区別の記録(units)が辻褄の合う形で、指している発表が data/ に実在する / CSV のヘッダと列数が合い、行が急に減っていない / JSONL は追記だけで、足した行が読める。
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ import subprocess
 import sys
 from datetime import datetime
 
-from . import ledger, pagasa_dams, pagasa_ffws, phivolcs_eq, phivolcs_volcano
+from . import ledger, pagasa_dams, pagasa_ffws, pagasa_regional, phivolcs_eq, phivolcs_volcano
 from .due import SOURCES
 from .store import ROOT
 
@@ -69,16 +69,57 @@ def _rows(text: str) -> list[list[str]]:
     return list(csv.reader(io.StringIO(text, newline=""), strict=True))
 
 
+UNIT_DATA = {"advisories": "data/advisories", "outlook": "data/outlook"}   # 地区別の記録の id が指す本体
+OUTCOMES = {*pagasa_regional.CONFIRMED, "unreachable", "unparseable", "blocked"}
+
+
+def _missing(ids: set[str], folder: str) -> set[str]:
+    """data/ に本体が無い id。新しい月から見て、そろったら止める。"""
+    for f in sorted((ROOT / folder).glob("*.jsonl"), reverse=True):
+        if not ids:
+            break
+        with f.open(encoding="utf-8") as lines:
+            ids = ids - {json.loads(ln)["id"] for ln in lines if ln.strip()}
+    return ids
+
+
+def _check_units(new: dict, old: dict) -> str | None:
+    """地区 × 種類の記録。D1 に出る時刻はここから作るので、確認していない物が確認済みに見えないことを確かめる。"""
+    listed: dict[str, set[str]] = {}
+    for unit, rec in new.items():
+        for product in pagasa_regional.PRODUCTS:
+            r, was = rec.get(product), (old.get(unit) or {}).get(product) or {}
+            if r is None:
+                if was:
+                    return f"{unit}/{product} の記録が消えた"
+                continue
+            name, ids, ok = f"{unit}/{product}", r["active_ids"], r["outcome"] in pagasa_regional.CONFIRMED
+            if r["outcome"] not in OUTCOMES:
+                return f"{name} の outcome が決まりに無い"
+            if (ids is None) != (not r["ok_at"]) or r["item_count"] != (None if ids is None else len(set(ids))):
+                return f"{name} の件数と一覧が合わない"
+            if ok and (r["ok_at"] != r["checked_at"] or (r["outcome"] == "explicit_empty") != (not ids)):
+                return f"{name} の結果と時刻・件数が合わない"
+            if not ok and was and (r["ok_at"], r["item_count"], ids) != (was["ok_at"], was["item_count"], was["active_ids"]):
+                return f"{name} は確認できていないのに、最後に確認できた値が変わった"
+            listed.setdefault(product, set()).update(ids or [])
+    for product, ids in listed.items():
+        if gone := _missing(ids, UNIT_DATA[product]):
+            return f"{product} の本体が無い: {sorted(gone)[0]}"
+    return None
+
+
 def _check(path: str, new: bytes, old: bytes | None) -> str | None:
     text = new.decode("utf-8")
     if path.startswith("state/"):
         d = json.loads(text)
         if not isinstance(d, dict):
             return "state が辞書でない"
-        was = json.loads(old).get("cooldown_until") if old else None
+        before = json.loads(old) if old else {}
+        was = before.get("cooldown_until")
         if was and (not d.get("cooldown_until") or datetime.fromisoformat(d["cooldown_until"]) < datetime.fromisoformat(was)):
             return "クールダウンの記録が消えたか短くなった"
-        return None
+        return _check_units(d["units"], before.get("units") or {}) if "units" in d else None
     if not text.endswith("\n"):
         return "最後の行が途中で切れている"
     for prefix, (_, fields, ratio) in CSV.items():
@@ -115,7 +156,7 @@ def problems(base: str = "HEAD") -> dict[str, str]:
         else:
             try:
                 why = _check(path, f.read_bytes(), None if path in added else _git("show", f"{base}:{path}"))
-            except (ValueError, IndexError, AttributeError, TypeError, csv.Error) as e:
+            except (ValueError, LookupError, AttributeError, TypeError, csv.Error) as e:
                 why = f"読めない: {e!r}"[:160]
             if why:
                 out[path] = why

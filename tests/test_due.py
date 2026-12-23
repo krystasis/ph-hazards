@@ -67,7 +67,7 @@ class PlanTest(unittest.TestCase):
     def test_overdue(self):
         self.assertEqual(due.overdue(EQ, {"last_ok": ago(100)}, NOW), [])
         self.assertEqual(due.overdue(EQ, {"last_ok": ago(200)}, NOW), [(EQ, 200)])
-        self.assertEqual(due.overdue(EQ, {"last_ok": ago(200), "last_status": 304, "last_fetch": ago(5)}, NOW), [])
+        self.assertEqual(due.overdue(EQ, {"last_ok": ago(200), "last_status": 304, "last_fetch": ago(5)}, NOW), [(EQ, 200)])  # 確認扱いにできない 304
         self.assertEqual(due.overdue(EQ, {}, NOW), [])
 
 

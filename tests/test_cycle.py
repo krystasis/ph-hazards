@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from tests.cyclelab import ALL, FAST, Lab, now
 
 
+@unittest.skipIf(os.environ.get("SKIP_SLOW"), "SKIP_SLOW: 本物の git とプロセスを使う試験を飛ばす")
 class Case(unittest.TestCase):
     def setUp(self):
         self.lab = Lab()

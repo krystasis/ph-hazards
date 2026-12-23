@@ -106,11 +106,8 @@ def overdue(key: str, state: dict, now: datetime) -> list[tuple[str, int | None]
         (f"{key}/{u}", units.get(u) or {}) for u in UNITS[key]]
     out = []
     for name, s in targets:
-        good = [t for t in [_time(s, "last_ok")] if t]
-        if s.get("last_status") == 304 and _time(s, "last_fetch"):
-            good.append(_time(s, "last_fetch"))  # 変更なしも成功。last_ok は 200 のときしか進まない
-        if good:
-            age = int((now - max(good)).total_seconds() // 60)
+        if good := _time(s, "last_ok"):      # 304(変更なし)でも、確認できていれば進む(run.py の _finish)
+            age = int((now - good).total_seconds() // 60)
             if age > SOURCES[key] + OVERDUE_MIN:
                 out.append((name, age))
         elif int(s.get("fails") or 0) >= 4 or _time(state, "cooldown_until"):

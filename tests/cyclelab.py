@@ -36,7 +36,8 @@ sys.exit(int(os.environ.get("D1_STUB_EXIT", "0")))
 
 def body_of(key: str) -> bytes:
     if key == "pagasa-regional":
-        return b'<html><div id="thunderstorms"></div><div id="rainfalls"></div></html>'
+        return (b'<html><div id="rainfalls"><div>As of today, there is no Heavy Rainfall Warning Issued.</div></div>'
+                b'<div id="thunderstorms"><div>As of today, there is no Thunderstorm Advisory Issued.</div></div></html>')
     name = {"phivolcs-eq": "phivolcs_eq.html", "pagasa-flood": "pagasa_flood.html", "pagasa-tcb": "pagasa_tcb_none.html",
             "pagasa-ffws": "pagasa_ffws.json", "phivolcs-volcano": "phivolcs_volcano.html"}[key]
     return (FIX / name).read_bytes()

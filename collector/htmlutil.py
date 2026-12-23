@@ -71,8 +71,13 @@ class _ById(HTMLParser):
             self.parts.append(f"&#{name};")
 
 
-def inner_html_by_id(page: str, element_id: str) -> str | None:
-    """id が一致する最初の要素の中身を返す。無ければ None。"""
+def section_by_id(page: str, element_id: str) -> tuple[str | None, bool]:
+    """id が一致する最初の要素の (中身, 閉じタグまであったか)。要素が無ければ (None, False)。"""
     p = _ById(element_id)
     p.feed(page)
-    return "".join(p.parts) if (p.done or p.parts) else None
+    return ("".join(p.parts) if (p.done or p.parts or p.depth) else None), p.done
+
+
+def inner_html_by_id(page: str, element_id: str) -> str | None:
+    """id が一致する最初の要素の中身を返す。無ければ None。"""
+    return section_by_id(page, element_id)[0]

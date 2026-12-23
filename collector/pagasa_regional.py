@@ -5,17 +5,25 @@ import hashlib
 import html
 import json
 import re
+from dataclasses import dataclass
 from datetime import datetime
 
-from .htmlutil import block_text, cell_text, inner_html_by_id
+from .htmlutil import block_text, cell_text, inner_html_by_id, section_by_id
 
 KEY = "pagasa-regional"
 BASE = "https://www.pagasa.dost.gov.ph/regional-forecast/"
 REGIONS = ["ncrprsd", "nlprsd", "slprsd", "visprsd", "minprsd"]
 MIN_INTERVAL_MIN = 14
 
+PRODUCTS = ("advisories", "outlook")            # 地区ごとに別々に成否を記録する物(state の units、D1 の source_unit_status)
+CONFIRMED = ("issued", "explicit_empty")        # 確認できた、と言ってよい結果。ほかは unreachable / unparseable / blocked
+
 KINDS = {"rainfalls": "rainfall", "thunderstorms": "thunderstorm"}
+MIN_TEXT = 40  # これより短い断片は発表とみなさない
 _NONE = re.compile(r"there is no .{0,60}(issued|warning|advisory)", re.I)
+# 「発表なし」と言い切っている 1 文だけの欄。ほかの文が続いていれば、発表の本文かもしれないので当てない。
+_NONE_ONLY = re.compile(r"(?!.*\b(?:but|however|except|while|although)\b)(?:as of [^.]{1,40}?,?\s+)?(?:there (?:is|are) )?(?:currently )?no [^.;]{1,80}?\b"
+                        r"(?:issued|warnings?|advisor(?:y|ies)|in effect)(?: (?:issued|in effect|as of|at) ?[^.]{0,40})?\s*\.?", re.I)
 _NO = re.compile(r"\bNo\.?\s*(\d+[A-Z]?)", re.I)
 _ISSUED = re.compile(r"Issued at:?\s*([0-9: ]+[AP]M),?\s*(\d{1,2}\s+\w+\s+\d{4})", re.I)
 _SPLIT = re.compile(r"</div>\s*<div[^>]*>", re.I)
@@ -32,31 +40,67 @@ def _issued_iso(text: str) -> str:
     return dt.strftime("%Y-%m-%dT%H:%M:00+08:00")
 
 
+def _says_none(text: str) -> bool:
+    return bool(_NONE_ONLY.fullmatch(" ".join(text.split())))
+
+
+def _item(text: str, region: str, kind: str) -> dict | None:
+    """断片の本文 → 発表 1 件。発表でなければ None。"""
+    if len(text) < MIN_TEXT or _NONE.search(text[:200]) or _says_none(text):
+        return None
+    title = text.split("\n", 1)[0]
+    no = _NO.search(title)
+    number = no.group(1) if no else ""
+    issued = _issued_iso(text)
+    digest = hashlib.sha256(text.encode()).hexdigest()[:12]
+    return {"id": f"{region}:{kind}:{issued or 'na'}:{number or 'na'}:{digest}", "region": region, "kind": kind,
+            "title": title, "number": number, "issued_at": issued, "text": text}
+
+
 def parse(page: str, region: str) -> list[dict]:
     items: list[dict] = []
     for element_id, kind in KINDS.items():
-        inner = inner_html_by_id(page, element_id)
-        if not inner:
-            continue
-        for frag in _SPLIT.split(inner):
-            text = block_text(frag)
-            if len(text) < 40 or _NONE.search(text[:200]):
-                continue
-            no = _NO.search(text.split("\n", 1)[0])
-            issued = _issued_iso(text)
-            digest = hashlib.sha256(text.encode()).hexdigest()[:12]
-            items.append(
-                {
-                    "id": f"{region}:{kind}:{issued or 'na'}:{no.group(1) if no else 'na'}:{digest}",
-                    "region": region,
-                    "kind": kind,
-                    "title": text.split("\n", 1)[0],
-                    "number": no.group(1) if no else "",
-                    "issued_at": issued,
-                    "text": text,
-                }
-            )
+        texts = [block_text(f) for f in _SPLIT.split(inner_html_by_id(page, element_id) or "")]
+        items += [i for i in (_item(t, region, kind) for t in texts) if i]
     return items
+
+
+@dataclass
+class Reading:
+    """1 地区のページの読み取り。items は outcome が unparseable でも、読めた分は入る。"""
+    outcome: str      # issued / explicit_empty / unparseable
+    items: list[dict]
+    note: str = ""
+
+
+def read(page: str, region: str) -> Reading:
+    """「発表あり」「ページがなしと言っている」「読めない」を分ける。
+
+    雷雨と大雨の**両方の欄**がそれぞれ、発表か「なし」の文のどちらかでなければ unparseable。
+    欄が空なだけ・途中で切れている・本文があるのに読めない、を「発表なし」にしない。
+    """
+    items: dict[str, dict] = {}
+    problems: list[str] = []
+    for element_id, kind in KINDS.items():
+        inner, closed = section_by_id(page, element_id)
+        if inner is None:
+            problems.append(f"{element_id}: 欄が無い")
+            continue
+        if not closed:   # 切れた本文は別の発表に見える(id が本文のハッシュ)ので、この欄の分は残さない
+            problems.append(f"{element_id}: 欄が途中で切れている")
+            continue
+        texts = [t for t in (block_text(f) for f in _SPLIT.split(inner)) if t]
+        found = [i for i in (_item(t, region, kind) for t in texts) if i]
+        items |= {i["id"]: i for i in found}
+        odd = [t for t in texts if not _says_none(t) and not _item(t, region, kind) and (not found or len(t) >= MIN_TEXT)]
+        if not texts:
+            problems.append(f"{element_id}: 欄が空(「なし」の文も無い)")
+        elif odd:
+            problems.append(f"{element_id}: 読めない本文がある「{' '.join(odd[0].split())[:60]}」")
+        elif any(not i["issued_at"] for i in found):
+            problems.append(f"{element_id}: 発表時刻を読めない発表がある")
+    outcome = "unparseable" if problems else "issued" if items else "explicit_empty"
+    return Reading(outcome, list(items.values()), "、".join(problems))
 
 
 def month_of(item: dict, fallback: str) -> str:

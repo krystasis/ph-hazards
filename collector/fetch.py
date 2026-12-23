@@ -79,7 +79,7 @@ def in_cooldown(state: dict, now: datetime) -> bool:
     return bool(until) and now < datetime.fromisoformat(until)
 
 
-def _guard() -> None:
+def guard() -> None:
     """scripts/cycle.py と Actions が渡す期限と親を確かめる。スリープ明けや、親だけ殺された後に取りに行かない。"""
     deadline, parent = os.environ.get("PH_HAZARDS_DEADLINE"), os.environ.get("PH_HAZARDS_PARENT_PID")
     if deadline and time.time() > float(deadline):
@@ -149,7 +149,7 @@ def fetch(key: str, url: str, state: dict, now: datetime | None = None, form: di
     unit は同じ取得元の中の単位(地域)。台帳に単位ごとの時刻も残す。
     """
     now = now or datetime.now(timezone.utc)
-    _guard()
+    guard()
     headers = {"User-Agent": USER_AGENT, "Accept-Encoding": "gzip", "Accept": "text/html"}
     if state.get("etag"):
         headers["If-None-Match"] = state["etag"]
@@ -172,7 +172,7 @@ def fetch(key: str, url: str, state: dict, now: datetime | None = None, form: di
                 _block(key, state, "challenge", now, text[:200])
             resp = Response(200, text, r.headers.get("ETag"), r.headers.get("Last-Modified"))
     except urllib.error.HTTPError as e:
-        if e.code == 304:
+        if e.code == 304 and (state.get("etag") or state.get("last_modified")):   # 検証子を送っていない 304 は失敗として扱う
             resp = Response(304, "", state.get("etag"), state.get("last_modified"))
         else:
             retry_at = _retry_after(e.headers, now)
