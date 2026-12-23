@@ -1130,7 +1130,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261223T0040_10.43_123.16,2026-12-23T00:40:00+08:00,10.43,123.16,1.0,3.1,007 km N 62° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1222_164023_B3.html
 20261223T0051_10.42_123.16,2026-12-23T00:51:00+08:00,10.42,123.16,3.0,1.8,007 km N 62° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1222_165104_B2.html
 20261223T0100_10.42_123.16,2026-12-23T01:00:00+08:00,10.42,123.16,3.0,1.8,007 km N 62° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1222_170031_B2.html
-20261223T0103_10.4_123.11,2026-12-23T01:03:00+08:00,10.4,123.11,3.0,2.2,012 km N 84° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1222_170327_B1.html
+20261223T0103_10.41_123.16,2026-12-23T01:03:00+08:00,10.41,123.16,6.0,1.8,007 km N 66° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1222_170331_B2.html
 20261223T0105_10.41_123.16,2026-12-23T01:05:00+08:00,10.41,123.16,3.0,1.9,006 km S 33° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1222_170533_B2F.html
 20261223T0111_10.42_123.17,2026-12-23T01:11:00+08:00,10.42,123.17,5.0,2.2,007 km N 53° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1222_171149_B2F.html
 20261223T0122_10.43_123.16,2026-12-23T01:22:00+08:00,10.43,123.16,2.0,2.1,007 km N 62° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1222_172250_B2.html
@@ -1218,3 +1218,6 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261224T0223_13.74_120.78,2026-12-24T02:23:00+08:00,13.74,120.78,104.0,1.7,013 km N 49° W of Tingloy (Batangas),2026_Earthquake_Information/December/2026_1223_182309_B1.html
 20261224T0232_9.94_125.93,2026-12-24T02:32:00+08:00,9.94,125.93,3.0,2.1,009 km S 79° W of San Benito (Surigao Del Norte),2026_Earthquake_Information/December/2026_1223_183227_B1.html
 20261224T0233_10.11_126.23,2026-12-24T02:33:00+08:00,10.11,126.23,29.0,1.9,020 km N 61° E of Burgos (Surigao Del Norte),2026_Earthquake_Information/December/2026_1223_183306_B1.html
+20261224T0240_16.01_119.62,2026-12-24T02:40:00+08:00,16.01,119.62,10.0,3.0,022 km S 59° W of Agno (Pangasinan),2026_Earthquake_Information/December/2026_1223_184023_B1.html
+20261224T0257_10.41_123.21,2026-12-24T02:57:00+08:00,10.41,123.21,6.0,2.7,003 km N 26° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1223_185743_B1.html
+20261224T0258_10.44_123.25,2026-12-24T02:58:00+08:00,10.44,123.25,5.0,1.9,006 km N 29° E of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1223_185820_B1.html
