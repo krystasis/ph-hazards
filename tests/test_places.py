@@ -75,6 +75,52 @@ class Advisories(unittest.TestCase):
         self.assertEqual(extract("All are advised to take precautionary measures. Keep monitoring for updates."), [])
 
 
+class CityHeadings(unittest.TestCase):
+    """州の位置に書かれた「〜City」は市。同じ名前の州の全域と読まない(key() は City を落とす)。"""
+
+    def read(self, heads: str):
+        text = f"Moderate to heavy rainshowers are expected over {heads} within 2 hours."
+        areas = extract(text)
+        self.assertEqual([u for a in areas for u in a.unmatched], [], heads)
+        return city_codes(areas), details(areas, text)["whole"]
+
+    def test_同じ名前の州がある市(self):
+        for head, want in (("CotabatoCity", "City of Cotabato"), ("IsabelaCity", "City of Isabela"), ("CebuCity", "City of Cebu"), ("IloiloCity", "City of Iloilo"),
+                           ("MasbateCity", "City of Masbate"), ("TarlacCity", "City of Tarlac"), ("QuezonCity", "Quezon City")):
+            base = head[:-4]
+            for form in (f"#{head}", f"{base} City", f"{base.upper()} CITY", f"City of {base}", f"#CityOf{base}", f"#Cityof{base}", f"portions of #{head}"):
+                codes, whole = self.read(form)
+                self.assertEqual(([load().cities[c].name for c in codes], whole), ([want], []), form)
+
+    def test_City_の付かない名前は州(self):
+        g = load()
+        for head, code in (("Cotabato", "1204700000"), ("NorthCotabato", "1204700000"), ("Isabela", "0203100000"), ("Cebu", "0702200000"),
+                           ("Iloilo", "0603000000"), ("Masbate", "0504100000"), ("Tarlac", "0306900000"), ("Quezon", "0405600000")):
+            codes, whole = self.read(f"#{head}")
+            self.assertEqual((set(codes), whole), ({c.code for c in g.cities_in_province(code)}, [code]), head)
+
+    def test_1_つに決まらない名前は捨てない(self):
+        self.assertIsNone(load().named_city("San Fernando City"))       # La Union と Pampanga
+        self.assertEqual(extract("Rains are expected over #SanFernandoCity within 2 hours.")[0].unmatched, ["SanFernandoCity"])
+        self.assertIsNone(load().named_city("City"))
+        codes, whole = self.read("#CebuCity(Argao)")                    # 括弧の中の町も残す
+        self.assertEqual(({load().cities[c].name for c in codes}, whole), ({"City of Cebu", "Argao"}, []))
+        codes, whole = self.read("Greater Metro Manila Area(Quezon City and Rizal)")
+        self.assertEqual((load().named_city("Quezon City").code in codes, whole), (True, ["0405800000"]))
+
+    def test_実物の見出し(self):
+        g = load()
+        cotabato = {c.code for c in g.cities_in_province("1204700000")}
+        city = g.named_city("CotabatoCity").code
+        # minprsd 2026-09-21 23:00 No. 7 の切り抜き。North Cotabato は 8 町だけ
+        codes, whole = self.read("#MaguindanaoDelNorte(DatuOdinSinsuat, SultanKudarat, Upi, Talitay, Kabuntalan, NorthernKabuntalan), #CotabatoCity, #MaguindanaoDelSur, "
+                                 "#NorthCotabato(Tulunan, M'Lang, CityOfKidapawan, Makilala, Kabacan, Matalam, Pikit, Midsayap)")
+        self.assertEqual((city in codes, len(cotabato & set(codes)), whole), (True, 8, ["1908800000"]))
+        # 州と市の両方が単独で名指しされた形: 州の全域は残る
+        codes, whole = self.read("#NorthCotabato, #CotabatoCity and #ZamboangaCity")
+        self.assertEqual((set(codes), whole), (cotabato | {city, g.named_city("ZamboangaCity").code}, ["1204700000"]))
+
+
 class EarthquakeLocations(unittest.TestCase):
     def check(self, location, town, province, km):
         p = resolve(location)

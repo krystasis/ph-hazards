@@ -116,16 +116,25 @@ def extract(text: str, gaz: Gazetteer | None = None) -> list[Area]:
                 base = dict(status=status, likelihood=likelihood if status == "watch" else "", level=level, rain=rain)
                 if inside and key(name) in _GMMA:
                     for part in _towns(inside):
+                        if city := gaz.named_city(part):
+                            areas.append(Area(**base, cities=[city]))
+                            continue
                         prov = gaz.province(part)
                         code = "" if prov else gaz.region_code(part) or ""
                         areas.append(Area(**base, province=prov, region_code=code, whole=bool(prov or code), unmatched=[] if prov or code else [part]))
                     continue
+                if city := gaz.named_city(name):
+                    # 「#CotabatoCity」「#DavaoCity」のように、州の位置に市が直接書かれることがある。同じ名前の州より先に引く。
+                    areas.append(Area(**base, cities=[city]))
+                    if inside is None or not gaz.province(name):
+                        continue
+                    # 括弧の中に町があれば(実物は無い)、捨てずに下で同じ名前の州の町として読む
                 area = Area(**base)
                 area.province = gaz.province(name)
                 if not area.province:
                     area.region_code = gaz.region_code(name) or ""
                 if not area.province and not area.region_code:
-                    # 「#DavaoCity」のように、州の位置に独立市が直接書かれることがある。
+                    # 「City」の付かない独立市(「Angeles」など)
                     city = gaz.city(name)
                     if city:
                         area.cities.append(city)

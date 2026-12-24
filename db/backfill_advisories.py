@@ -7,7 +7,8 @@
 
 - 再解析の前のコード(--base の places/ と vendor/)を git から一時フォルダに取り出し、同じ本文を両方で読んで比べる。
   送るのは、増えた町の行と、町が変わった発表の要約だけ。減る町・状態の変わる町があれば想定外なので、何も送らずに止まる。
-- 文は INSERT OR REPLACE だけ。途中で止まっても、同じ所から送り直してよい。
+  例外は 1 つ: 前の版が「#CotabatoCity」(市)を Cotabato 州の全域と読んで付けた町(`misread`)。その州の町に限り、消す・状態を直す。
+- 文は INSERT OR REPLACE と、その町を主キーで消す DELETE だけ。途中で止まっても、同じ所から送り直してよい。
 - 発表は古い順に並べ、ROWS_PER_UNIT 行ごとに区切る。1 回に書く量は --max-written まで。続きは最後に出る --start の番号から。
 - `state/` には何も書かない。だから**定期の送信の 1 日の上限(state/d1-usage.json)には数えられない**。
 """
@@ -23,8 +24,11 @@ import tarfile
 import tempfile
 from pathlib import Path
 
+from places.advisory_places import extract
+from places.gazetteer import load
+
 from .cache import sources
-from .export import Unit, _emit, advisory_rows
+from .export import Unit, _emit, _lit, advisory_rows
 from .send import ENV_KEYS, ApiTransport, Usage, WranglerTransport, send
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -44,8 +48,16 @@ def old_codes(texts: dict[str, str], base: str) -> dict[str, dict[str, str]]:
     return json.loads(p.stdout)
 
 
-def changes(data: Path, old, until: str) -> list[tuple[list[dict], dict]]:
-    """町が変わった発表ごとの (増えた町の行, 要約の行)。古い順。old(id → 本文) は前の版の読み取りを返す関数。"""
+def misread(text: str) -> set[str]:
+    """前の版が州の全域と読み違えた州のコード: 市が単独で名指しされ(「#CotabatoCity」)、同じ名前の州がある物。"""
+    g = load()
+    alone = [a.cities[0] for a in extract(text) if a.cities and not a.province and not a.region_code]
+    return {p.code for c in alone if (p := g.province(c.name)) and p.code != c.province_code}
+
+
+def changes(data: Path, old, until: str) -> list[tuple[list[dict], dict, list[str], int]]:
+    """町が変わった発表ごとの (増えた町と状態を直す町の行, 要約の行, 消す町のコード, 町の数の増減)。古い順。old(id → 本文) は前の版の読み取りを返す関数。"""
+    g = load()
     t: dict[str, dict] = {"advisories": {}, "advisory_cities": {}, "advisory_summary": {}}
     for f in sources(data / "advisories", "*.jsonl"):
         rows = advisory_rows(f)
@@ -59,28 +71,36 @@ def changes(data: Path, old, until: str) -> list[tuple[list[dict], dict]]:
     out = []
     for i in sorted(sent, key=lambda i: (sent[i]["_wm"], i)):
         now, was = {r["city_code"]: r["status"] for r in towns.get(i, [])}, before[i]
-        if any(now.get(c) != s for c, s in was.items()):
+        differ = {c for c, s in was.items() if now.get(c) != s}
+        wrong = misread(sent[i]["text"]) if differ else set()
+        if any(c not in g.cities or g.cities[c].province_code not in wrong for c in differ):
             raise SystemExit(f"{i}: 減る町か、状態の変わる町がある。想定外なので止める(何も送っていない)")
-        if len(now) > len(was):
-            out.append(([r for r in towns[i] if r["city_code"] not in was], t["advisory_summary"][(i,)]))
+        if now != was:
+            out.append(([r for r in towns.get(i, []) if was.get(r["city_code"]) != r["status"]], t["advisory_summary"][(i,)], sorted(differ - set(now)), len(now) - len(was)))
     return out
 
 
-def units(found: list[tuple[list[dict], dict]], start: int) -> list[Unit]:
+def units(found: list[tuple[list[dict], dict, list[str], int]], start: int) -> list[Unit]:
     """start 番目の発表から、ROWS_PER_UNIT 行をめどに区切る。1 つの発表の町と要約は同じ単位に入れる。"""
     out: list[Unit] = []
     i = start
     while i < len(found):
         cities: list[dict] = []
         summaries: list[dict] = []
-        while i < len(found) and (not summaries or len(cities) + len(found[i][0]) <= ROWS_PER_UNIT):
+        deletes: list[str] = []
+        gone = 0
+        while i < len(found) and (not summaries or len(cities) + gone + len(found[i][0]) + len(found[i][2]) <= ROWS_PER_UNIT):
             cities += found[i][0]
+            if codes := found[i][2]:
+                gone += len(codes)
+                deletes.append(f"DELETE FROM advisory_cities WHERE city_code IN ({', '.join(_lit('city_code', c) for c in codes)}) "
+                               f"AND advisory_id = {_lit('advisory_id', found[i][1]['advisory_id'])};")
             summaries.append(found[i][1])
             i += 1
-        statements: list[str] = []
+        statements = deletes
         _emit("advisory_cities", cities, statements)
         _emit("advisory_summary", summaries, statements)
-        out.append(Unit(f"backfill:{i}/{len(found)}", "advisory_cities", statements, len(cities) + len(summaries),
+        out.append(Unit(f"backfill:{i}/{len(found)}", "advisory_cities", statements, gone + len(cities) + len(summaries),
                         lambda m, i=i: m.update(next=i), backlog=True))   # 過去分の扱い = 上限をはみ出す前に止まる
     return out
 
@@ -103,8 +123,9 @@ def main(argv=None) -> int:
     until = args.until or json.loads(Path(args.manifest).read_text())["advisory_summary"]["sent_until"]
     found = changes(Path(args.data), lambda texts: old_codes(texts, args.base), until)
     todo = units(found, args.start)
-    n = sum(len(c) for c, _ in found[args.start:])
-    print(f"{until} までに送った発表のうち町が増えるのは {len(found)} 件。{args.start} 番目から: 町の行 {n} + 要約 {len(found[args.start:])}、"
+    n, gone = (sum(len(f[k]) for f in found[args.start:]) for k in (0, 2))
+    print(f"{until} までに送った発表のうち町が変わるのは {len(found)} 件。{args.start} 番目から: 町の行 {n} + 消す町の行 {gone} + 要約 {len(found[args.start:])}"
+          f"(町の数は差し引き {sum(f[3] for f in found[args.start:]):+d})、"
           f"{len(todo)} 単位 / {sum(len(u.statements) for u in todo)} 文")
     if not args.send:
         print("見ただけ。送るには --send")

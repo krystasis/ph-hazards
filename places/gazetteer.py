@@ -23,6 +23,9 @@ _ABBR = [
 ]
 _DROP = [r"\(.*?\)", r"^city of\s+", r"^municipality of\s+", r"\s+city$"]
 
+# 「CotabatoCity」「Cotabato City」「City of Cotabato」「CityofCotabato」→ Cotabato
+_CITY_NAME = re.compile(r"\s*(?:city\s*of\s*(?P<a>\S.*?)|(?P<b>\S.*?)\s*city)\s*", re.I)
+
 # PAGASA が使う呼び名 → PSGC の地域コード(州より上の単位で書かれることがある)。
 REGION_ALIASES = {
     "metromanila": "1300000000", "ncr": "1300000000", "nationalcapitalregion": "1300000000",
@@ -117,6 +120,16 @@ class Gazetteer:
 
     def province(self, name: str) -> Place | None:
         return self.province_by_key.get(key(name))
+
+    def named_city(self, name: str) -> Place | None:
+        """「〜City」「City of 〜」と書かれた名前の市。そう書かれていないか、同じ名前の市が 1 つに決まらなければ None。
+
+        key() は「City」を落とすので、province("CotabatoCity") は Cotabato 州を返す(Isabela・Cebu・Iloilo・Masbate なども同じ)。
+        州の位置に書かれた名前は、province() より先にこれで引く。町(Negros Occidental の Isabela など)は候補に入れない。
+        """
+        m = _CITY_NAME.fullmatch(name)
+        cities = [c for c in self.cities_by_key.get(key(m["a"] or m["b"]), []) if c.level == "City"] if m else []
+        return cities[0] if len(cities) == 1 else None
 
     def region_code(self, name: str) -> str | None:
         return REGION_ALIASES.get(key(name))
