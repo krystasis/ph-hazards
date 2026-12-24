@@ -338,7 +338,7 @@ class Cycle:
         if not self.verify():
             rc = rc or 1
             quarantine(self.tree.path, "verify", "検証を通らない")
-            self.verify("--revert")
+            self.verify("--revert-all")     # 一時の作業ツリーなので、収集器の外に出た物も消してよい
             if not self.verify():
                 raise Stop(1, "戻しても検証を通らない")
 

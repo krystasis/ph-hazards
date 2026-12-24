@@ -381,7 +381,7 @@ class VerifyTest(Case):
         old = self.lab.show("data/dams/2026.csv")
         dams.write_text("".join(old.splitlines(True)[:-5]))              # 行が消えた
         (w / "data" / "stray.txt").write_text("x")
-        r = self.lab.python(w, "-m", "collector.verify", "--revert")
+        r = self.lab.python(w, "-m", "collector.verify", "--revert-all")
         self.assertEqual(r.returncode, 1)
         self.assertIn("行が減った", r.stdout)
         self.assertEqual(dams.read_text(), old)
@@ -390,6 +390,39 @@ class VerifyTest(Case):
         self.assertEqual(set(flood), {"last_attempt", "next_ok_at"})     # 取りに行った時刻だけ残る
         self.assertTrue(json.loads((w / "state" / "phivolcs-eq.json").read_text())["last_ok"])
         self.assertEqual(self.lab.python(w, "-m", "collector.verify").returncode, 0)
+
+    def test_revert_leaves_files_outside_the_collector(self):
+        """開発用の clone で --revert しても、編集中のコードや無関係のファイルは失わない。"""
+        w = self.lab.other
+        self.assertEqual(self.lab.python(w, "-m", "collector.run").returncode, 0)
+        dams, old = w / "data" / "dams" / "2026.csv", self.lab.show("data/dams/2026.csv")
+        dams.write_text("".join(old.splitlines(True)[:-5]))
+        mine = {w / "scripts" / "cycle.py": "# 編集中\n", w / "note.txt": "メモ", w / "data" / "stray.txt": "x", w / "staged.txt": "y"}
+        for f, text in mine.items():
+            f.write_text(text)
+        self.lab.git(w, "add", "staged.txt")
+        (w / "scripts" / "lease.py").unlink()                            # 消した物も勝手に戻さない
+        for reverted in ("pagasa-flood", "なし"):                        # 2 回目は収集器の外の物だけが残っている
+            r = self.lab.python(w, "-m", "collector.verify", "--revert")
+            self.assertEqual(r.returncode, 1, r.stderr)
+            self.assertIn(f"元に戻した取得元: {reverted}", r.stdout)
+            self.assertRegex(r.stdout, r"触っていない.*note\.txt.*scripts/cycle\.py")
+            self.assertEqual(dams.read_text(), old)
+            self.assertEqual({f: f.read_text() for f in mine}, mine)
+            self.assertFalse((w / "scripts" / "lease.py").exists())
+            self.assertEqual(self.lab.git(w, "diff", "--cached", "--name-only"), "staged.txt")
+
+    def test_stray_file_does_not_stop_the_backup(self):
+        """予備の一時の作業ツリーでは、収集器の外に出た物を消して、取れた分を push する。"""
+        def stray():
+            for t in (self.lab.mac / "logs" / "work").iterdir():
+                if (t / "state").is_dir():
+                    (t / "state" / "left.txt").write_text("x")
+        self.src.hooks["phivolcs-volcano"] = stray
+        self.ran(1, self.lab.cycle())
+        self.assertIn("検証 NG: state/left.txt", self.lab.log())
+        self.assertIsNone(self.lab.show("state/left.txt"))
+        self.assertTrue(self.lab.state("phivolcs-eq")["last_ok"])
 
     def test_catches_partial_files(self):
         w = self.lab.other
@@ -434,7 +467,7 @@ class ActionsTest(Case):
         self.ran(0, self.lab.cycle())                                    # Actions が持っている間、Mac は行かない
         self.assertEqual(sum(self.src.hits.values()), 0)
         self.step("-m", "collector.run", PH_HAZARDS_DEADLINE=got["deadline"])
-        self.assertEqual(self.lab.python(self.lab.other, "-m", "collector.verify", "--revert").returncode, 0)
+        self.assertEqual(self.lab.python(self.lab.other, "-m", "collector.verify", "--revert-all").returncode, 0)
         self.push_commit("data: x", "data", "state")
         self.step("-m", "scripts.lease", "release")
         self.assertEqual(self.lab.lease(), "")

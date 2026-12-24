@@ -53,11 +53,11 @@ jobs:
         run: python3 -m collector.run
         continue-on-error: true  # 失敗しても取れた分と state(クールダウン等)は残す
 
-      # 壊れた出力は、その取得元の分だけ戻す(拒否と取得時刻の記録は残る)。
+      # 壊れた出力は、その取得元の分だけ戻す(拒否と取得時刻の記録は残る)。使い捨ての checkout なので、収集器の外に出た物も消す。
       - name: Verify
         id: verify
         if: steps.lease.outputs.acquired == 'true'
-        run: python3 -m collector.verify --revert
+        run: python3 -m collector.verify --revert-all
         continue-on-error: true
 
       # 取れた分はここで確定させる。この後の D1 送信が失敗しても、データは残る。
