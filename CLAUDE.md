@@ -44,12 +44,13 @@
   既定 6 万行。無料枠 10 万行は **アカウント全体で** もう 1 つのアプリと共有なので、残りは空けておく。
   上限に当たって止めるのは失敗ではない(0 で終わる)。上限の内側にさらに `--reserve`(既定 1 万)を空け、過去分の積み残しはそこまでで止める。
 - **送る順**は「取得元ごとに データ本体 → その取得元の時刻(`source_status`)」、地震は直近 2 か月までを本体とし、続けて地区別の記録
-  (`source_unit_status`)、最後に過去分の地震(新しい月から)。新しいデータを過去分の積み残しで待たせない。
+  (`source_unit_status`)、後から足した表(`LATE_TABLES`: `advisory_details`・`cyclone_signal_status`)、最後に過去分の地震(新しい月から)。新しいデータを過去分の積み残しで待たせない。
 - **時刻は本体の後にだけ進める。** 取得元 → 表の対応は `db/export.py` の `SOURCE_TABLES`。本体の単位が 1 つでも失敗・予算切れなら、
   その取得元の時刻は送らない(`Unit.needs`)。取得元や表を足したらここにも足す(漏れは `tests/test_unit_status.py` が見つける)。
 - **時刻は巻き戻さない。** 時刻の 2 表だけは INSERT OR REPLACE でなく、D1 の行より新しいか同じときだけ上書きする UPSERT。
   本体の表は、実行権の期限(`PH_HAZARDS_DEADLINE`)を過ぎた実行に書かせないことで守る。
 - `source_unit_status` は **10 行(5 地区 × 2 種類)をいつも一緒に**送り、表も自分で作る。止めるスイッチは `D1_UNIT_STATUS=off`(`docs/ops.md` §12)。
+  `LATE_TABLES` の表も同じ形で止まる(`D1_ADVISORY_DETAILS=off` / `D1_CYCLONE_SIGNAL_STATUS=off`。§13)。
 - 過去分の地震(13.5 万件)は 1 回 `--eq-rows`(既定 4000)行ずつ。日々の上限に当たるまで詰め、残りは翌日に回す。
 - トークン・アカウント ID・データベース ID は出力しない。Actions の secrets は
   `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` / `D1_DATABASE_ID`。1 つでも無ければ送信を飛ばして 0 で終わる(フォークでも動くように)。

@@ -52,17 +52,18 @@ Queenie は全公報が「No Tropical Cyclone Wind Signal」。初めてシグ�
   (無い島は「-」)、「Meteorological Condition」(風速の範囲)、「Impact of the Wind」「Precautionary Measures」「What To Do」。強い段が先。
 - **見出しに段階の番号が無い**(「no.」で切れる)。番号は画像で出ていて、本文にするときにタグごと落ちたと見られるが、元の HTML を残していないので未確認。
 - 段階は次の順で決め、どれで決めたかを `basis` に残す:
-  1. `printed` — 本文の番号(「TCWS No. 3」など。実物ではまだ見ていない)
-  2. `image` — 見出しの画像の src / alt / title の番号(「tcws_2」など。**推測に備えた物で未確認**)。風速から決めた段階と食い違えば読まない
+  1. `printed` — 本文の番号(「TCWS No. 3」など。実物ではまだ見ていない)。風速から決めた段階と食い違えば、その段は読まない
+  2. `image` — 見出しの画像の src / alt / title の番号(「tcws_2」など。**推測に備えた物で未確認**)。同じく食い違えば読まない。「tcws-2x」のような解像度は番号としない
   3. `wind_range` — 風速の範囲。PAGASA の定義(1: 39–61、2: 62–88、3: 89–117、4: 118–184、5: 185 以上 km/h)と両端が一致するときだけ。
      「greater than 62 km/h and up to 88 km/h」は 62–88 と読む。一致しなければ段階なし(近い段階に寄せない)
 - これからの公報は、番号の無い見出しの前後のタグを `signal_html`(段ごとに 1 つ)として jsonl に残す。本文と `sha` には混ぜない。
   **次にシグナルが出たら、これで番号の出し方を確かめる。**
-- `cyclone_signal_status`(1 公報 1 行)が、行が 0 のときの「シグナルなし」と「読めない」を分ける: `none`(公報が「No …」と明示)/ `read` /
+- `cyclone_signal_status`(1 公報 1 行)が、行が 0 のときの「シグナルなし」と「読めない」を分ける: `none`(欄の全体が「No Tropical Cyclone Wind Signal」の 1 文だけ。
+  後ろに付いてよいのは in effect / hoisted / at this time と句点だけで、「in effect over Visayas」や次の文があれば `unreadable`)/ `read` /
   `partial`(読めない段か、場所に当たらない名前がある)/ `unreadable`。**「シグナルなし」と言ってよいのは `none` だけ。**
 - 見張り(`collector/run.py`): 新しい公報でシグナルの行が読めたら「[pagasa-tcb] ★ シグナル N 行を解析…」、読み切れなければ
-  「★ シグナルの欄を読み切れない公報 N 件」が出る。どちらも**初めての回だけ**その実行が 0 以外で終わり、`state/pagasa-tcb.json` の
-  `signals_seen_first` / `signals_unread_first` に時刻が残る(以後は緑)。
+  「★ シグナルの欄を読み切れない公報 N 件」が出る。前者は**初めての回だけ**、後者は**台風ごとに初めての回だけ**
+  その実行が 0 以外で終わり、`state/pagasa-tcb.json` の `signals_seen_first`(時刻)/ `signals_unread_first`({台風の名前: 時刻})に残る(以後は緑)。
 - 地域は括弧の外のコンマと「and」「including」で区切る(「the northern and central portions of」の and は区切らない)。
   - 州名 → `province`(Metro Manila は province_code に地域コード 1300000000。province_outlook と同じ)
   - 「the northern portion of X (Town1, Town2)」→ X の `portion` の行 + 括弧の中の町ごとに `city` の行(X の中で市町コードを当てる)

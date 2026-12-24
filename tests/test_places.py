@@ -1,9 +1,10 @@
 """2026-09-21 に実際に出た注意報の文で、名寄せを確かめる。  python3 -m unittest discover -s tests"""
 import json
 import unittest
+from collections import Counter
 from pathlib import Path
 
-from places.advisory_places import city_codes, details, extract, rain_scale
+from places.advisory_places import city_codes, details, extract, levels_unread, rain_scale
 from places.eq_places import resolve
 from places.gazetteer import key, load
 
@@ -17,6 +18,10 @@ VIS = ("Moderate to Heavy rainshowers with lightning and strong winds are expect
        "which may persist within 1 to 2 hours and may affect nearby areas.")
 WATCH = "Thunderstorm is MORE LIKELY to develop over #DavaoCity, #DavaoDelNorte, #DavaoDeOro, #Camiguin and #LanaoDelNorte within 12 hours."
 REGION = "Thunderstorm is MORE LIKELY to develop over #BicolRegion within 12 hours."
+
+
+def read_details(text):
+    return details(extract(text), text)
 
 
 def names(areas, status=None):
@@ -117,7 +122,7 @@ class RealAdvisories(unittest.TestCase):
     def read(self, case: str):
         areas = extract(REAL[case]["text"])
         self.assertEqual([u for a in areas for u in a.unmatched], [])
-        return areas, city_codes(areas), details(areas)
+        return areas, city_codes(areas), details(areas, REAL[case]["text"])
 
     def code(self, province: str, town: str) -> str:
         g = load()
@@ -133,7 +138,15 @@ class RealAdvisories(unittest.TestCase):
 
     def test_低いと言う文のほかに雨の文があれば_less_にしない(self):
         text = REAL["info_ncr"]["text"] + "\nModerate to heavy rains are expected over Rizal within 2 hours."
-        self.assertEqual(details(extract(text))["likelihood"], "")
+        self.assertEqual(read_details(text)["likelihood"], "")
+
+    def test_読めない_MORE_の文があれば_less_にしない(self):
+        less = "Thunderstorm is LESS LIKELY to develop over #Bohol within 12 hours."
+        self.assertEqual(read_details(less)["likelihood"], "less")
+        for more in ("Thunderstorms are MORE LIKELY over the rest of Visayas.", "Severe thunderstorm is More\nLikely in #Cebu tonight."):
+            text = f"{less}\n\n{more}"
+            self.assertEqual({a.likelihood for a in extract(text)}, {"LESS"})   # MORE の文の場所は読めていない
+            self.assertEqual(read_details(text)["likelihood"], "more")
 
     def test_Greater_Metro_Manila_Area_は括弧の中の州(self):
         g = load()
@@ -191,14 +204,71 @@ class RealAdvisories(unittest.TestCase):
         self.assertIsNone(g.city("Bumbaran", g.province("Lanao del Sur")))   # 地震の場所の付け方は変えない
 
     def test_状態の違う文の強さを混ぜない(self):
-        d = details(extract("Heavy to intense rains are expected over #Bohol(Pilar) within 2 hours.\n"
-                            "Light to moderate rains are being experienced in #Bohol(Pilar) which may persist within 1 hour."))
+        d = read_details("Heavy to intense rains are expected over #Bohol(Pilar) within 2 hours.\n"
+                         "Light to moderate rains are being experienced in #Bohol(Pilar) which may persist within 1 hour.")
         self.assertEqual(set(d["rains"].values()), {1})
 
     def test_知らない言い回しに番号を付けない(self):
         self.assertEqual((rain_scale("Light to Moderate to at times Heavy"), rain_scale("{EXPECTED INTENSITY}"), rain_scale("moderate to torrential")), (2, 0, 0))
-        areas = extract("{EXPECTED INTENSITY} rains are expected over #Bohol(Pilar).\n\nThe above conditions are being experienced in #Bohol(Duero).")
-        self.assertEqual((len(city_codes(areas)), details(areas)["rains"]), (2, {}))
+        text = "{EXPECTED INTENSITY} rains are expected over #Bohol(Pilar).\n\nThe above conditions are being experienced in #Bohol(Duero)."
+        self.assertEqual((len(city_codes(extract(text))), read_details(text)["rains"]), (2, {}))
+
+
+class WarningLevels(unittest.TestCase):
+    """大雨警報の段階の行。実物の書き方は test_段階の行。ここは手で作った、まだ見ていない書き方。"""
+
+    TITLE = "Heavy Rainfall Warning No. 3 #SLPRSD"
+
+    def test_書き方の違い(self):
+        daet = RealAdvisories().code("Camarines Norte", "Daet")
+        for head, level in (("RED RAINFALL WARNING:", "red"), ("Orange Warning -", "orange"), ("Orange Warning –", "orange"), ("Yellow Heavy Rainfall Warning :", "yellow"),
+                            ("Red Rainfall Warning Level:", "red"), ("ORANGE WARNING LEVEL:", "orange"), ("Red Warning:", "red")):
+            text = f"{head} #CamarinesNorte(Daet) and #Albay"
+            d = read_details(text)
+            self.assertEqual((d["levels"].get(daet), set(d["levels"].values())), (level, {level}), head)
+            self.assertFalse(levels_unread(self.TITLE, text, d))
+            self.assertEqual(city_codes(extract(text))[daet], "expected")
+
+    def test_読み切れなければ読めていないと言う(self):
+        unread = lambda text, title=self.TITLE: levels_unread(title, text, read_details(text))  # noqa: E731
+        over = "Red Warning is now raised over #CamarinesNorte."
+        self.assertTrue(unread(over))
+        self.assertTrue(unread("Moderate to heavy rains are expected over #Albay within 2 hours."))
+        self.assertTrue(unread(f"Yellow Warning: #Albay\n{over}"))              # 赤の行だけ読めず、黄に見える
+        self.assertTrue(unread("Yellow Warning: #Albay\nRed Warning: #Atlantis"))   # 赤の行の場所が当たらない
+        self.assertFalse(unread("Orange Warning: #Albay\nYellow Warning: #Atlantis"))
+        for title in ("Heavy Rainfall Warning No. 9 FINAL #SLPRSD", "Heavy Rainfall Warning No. 9-Final #NCR_PRSD", "Rainfall Advisory No. 3 #SLPRSD"):
+            self.assertFalse(unread("Rains are expected over #Albay within 2 hours.", title))
+
+    def test_読めていない警報は行を作らない(self):
+        import tempfile
+        from db import export
+        from db.cache import Source
+        rows = [{"id": i, "region": "slprsd", "kind": "rainfall", "title": self.TITLE, "issued_at": "2026-12-20T10:00:00+08:00", "text": text,
+                 "first_seen_utc": "2026-12-20T03:00:00+00:00"} for i, text in (("bad", "Red Warning is now raised over #Albay."), ("ok", "Red Warning: #Albay"))]
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "2026-12.jsonl"
+            f.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+            t = export.advisory_rows(Source(f))
+        self.assertEqual((set(t["advisories"]), set(t["advisory_summary"]), set(t["advisory_details"])), ({("bad",), ("ok",)}, {("bad",), ("ok",)}, {("ok",)}))
+
+    def test_手元の全件(self):
+        """実物の大雨警報は、FINAL 以外の全件で段階が読め、読めていない扱いは 1 件も無い。月のファイルは増えるので、確かめた時点までを数える。"""
+        levels, likelihood = Counter(), Counter()
+        rows = {}   # 同じ発表が 2 行ある物は 1 件と数える(D1 と同じ)
+        for f in sorted((Path(__file__).parent.parent / "data" / "advisories").glob("*.jsonl")):
+            rows.update((a["id"], a) for a in map(json.loads, f.read_text(encoding="utf-8").splitlines()) if a["first_seen_utc"] < "2026-12-24T16:30")
+        for a in rows.values():
+            if not any(w in a["title"] + a["text"] for w in ("Heavy Rainfall Warning", "LIKELY")):
+                continue   # 残りは段階も可能性も持たない雨・雷雨の発表(全件を読むと遅い)
+            d = read_details(a["text"])
+            self.assertFalse(levels_unread(a["title"], a["text"], d), a["id"])
+            if "Heavy Rainfall Warning" in a["title"] and "final" not in a["title"].lower():
+                levels[max(d["levels"].values(), key=("yellow", "orange", "red").index)] += 1
+            if d["likelihood"]:
+                likelihood[a["title"].split(" #")[0], d["likelihood"]] += 1
+        self.assertEqual(levels, {"yellow": 31, "orange": 13, "red": 5})
+        self.assertEqual(likelihood, {("Thunderstorm Watch", "more"): 494, ("Thunderstorm Information", "less"): 184})
 
 
 class Details(unittest.TestCase):
@@ -211,7 +281,7 @@ class Details(unittest.TestCase):
         shape = lambda: con.execute("SELECT sql FROM sqlite_master WHERE name = 'advisory_details'").fetchone()[0].split()  # noqa: E731
         want = shape()
         con.execute("DROP TABLE advisory_details")
-        rows = {(c,): export.advisory_details(r["id"], details(extract(r["text"])), f"2026-12-{i + 1:02d}") for i, (c, r) in enumerate(REAL.items())}
+        rows = {(c,): export.advisory_details(r["id"], read_details(r["text"]), f"2026-12-{i + 1:02d}") for i, (c, r) in enumerate(REAL.items())}
         manifest: dict = {}
         unit = export._watermark_unit("advisory_details", {"advisory_details": rows}, manifest)
         con.executescript("\n".join(unit.statements))

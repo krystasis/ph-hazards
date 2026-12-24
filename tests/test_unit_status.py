@@ -298,6 +298,48 @@ class Send(Case):
             self.assertEqual(out.getvalue().count("source_unit_status"), count, value)
 
 
+class LateTables(Case):
+    """後から足した表(LATE_TABLES)は、失敗しても・止めても、ほかの表と時刻を止めない。"""
+
+    TABLES = ("advisory_details", "cyclone_signal_status")
+
+    def setUp(self):
+        super().setUp()
+        self.pages[NCR] = page(NCR, advisory(14))
+        self.pages[EQ] = (FIX / "phivolcs_eq.html").read_text(encoding="utf-8")
+        self.collect()
+        self.collect(0, run.run_eq, EQ)
+        (self.data / "tcb").mkdir()
+        (self.data / "tcb" / "2026-10.jsonl").write_bytes((REPO / "data" / "tcb" / "2026-10.jsonl").read_bytes())
+
+    def count(self, table: str) -> int:
+        return self.con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+
+    def test_failure_holds_nothing_else(self):
+        keys = [u.key for u in self.units() if not u.backlog]
+        self.assertEqual(tuple(keys[-2:]), self.TABLES)
+        self.assertEqual(self.send(fail="INTO advisory_details"), "failed")
+        self.assertEqual((self.status()[0], self.status(EQ)[0], self.consistent()["ok_at"]), (self.now.isoformat(),) * 3)
+        self.assertGreater(min(map(self.count, ("cyclone_signals", "earthquakes", "province_outlook"))), 0)
+        self.assertEqual([self.count(t) for t in self.TABLES], [0, 0])
+        self.assertEqual(self.send(), "done")                    # 次の回は残りだけ送る
+        self.assertEqual([self.count(t) for t in self.TABLES], [1, self.count("cyclone_advisories")])
+        self.assertEqual([u.key for u in self.units() if u.statements], [])
+
+    def test_switches(self):
+        every = [u.key for u in self.units() if u.statements]
+        for table in self.TABLES:
+            self.assertEqual([u.key for u in self.units(skip=frozenset({table})) if u.statements], [k for k in every if k != table])
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, {f"D1_{table.upper()}": "off"}), contextlib.redirect_stdout(out):
+                d1.main([str(self.data), "--state", str(self.state), "--manifest", str(self.dir / "none.json"), "--dry-run"])
+            self.assertEqual([t in out.getvalue() for t in self.TABLES], [t != table for t in self.TABLES])
+        self.assertEqual(self.send(units=self.units(skip=frozenset(self.TABLES))), "done")
+        self.assertFalse(set(self.TABLES) & set(self.manifest))
+        self.assertEqual(self.send(), "done")                    # 戻せば、止めていた間の分も送る
+        self.assertEqual([self.count(t) for t in self.TABLES], [1, self.count("cyclone_advisories")])
+
+
 class WithoutTable(Case):
     """本番の D1 にまだ表が無い(スキーマを当て忘れた)とき。"""
 
@@ -540,7 +582,7 @@ class NotModified(Case):
 class Registered(unittest.TestCase):
     def test_every_source_and_table_has_a_place(self):
         self.assertEqual(set(export.SOURCE_TABLES), set(due.SOURCES))
-        listed = [t for names in export.SOURCE_TABLES.values() for t in names] + list(export.OTHER_TABLES)
+        listed = [t for names in export.SOURCE_TABLES.values() for t in names] + list(export.OTHER_TABLES) + list(export.LATE_TABLES)
         self.assertEqual(sorted(listed), sorted(set(export.COLUMNS) - {"source_status", "source_unit_status"}))
         self.assertEqual({s: [u for u, _ in rows[::len(R.PRODUCTS)]] for s, rows in export.UNIT_SOURCES.items()}, due.UNITS)
 

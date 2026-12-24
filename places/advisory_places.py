@@ -27,10 +27,12 @@ _LEADS = [
     (r"^\{EXPERIENCING INTENSITY\}", "occurring"),                          # 取得元のひな形の差し込み漏れ(2026-11-29 SLPRSD)。強さは空のまま
     (r"(?:MORE|LESS)\s+LIKELY\s+to\s+develop\s+over", "watch"),
     # 段階の行には「起きている / 見込み」が書かれていない。起きているとは言わず expected とする(同じ町が別の文で「起きている」なら occurring が勝つ)。
-    (r"^(?:yellow|orange|red)\s+warning(?:\s+level)?\s*:", "expected"),
+    # 実物は「Orange Warning:」「YELLOW WARNING LEVEL:」。「RED RAINFALL WARNING:」「Orange Warning - 」も読む。
+    (r"^(?:yellow|orange|red)\s+(?:(?:heavy\s+)?rainfall\s+)?warning(?:\s+level)?\s*[:–—-]", "expected"),
 ]
 _GMMA = {"greatermetromanilaarea", "greatermetromanila"}
 LEVELS = {"yellow": 1, "orange": 2, "red": 3}
+_COLOR_WARNING = re.compile(r"\b(yellow|orange|red)\b(?=[^.:\n]{0,30}\bwarning\b)", re.I)   # 本文が言う警報の色
 # 雨の強さの言い回し(本文の語)→ 弱い順の番号。2026-09〜12 の実物に出た物の全部。知らない言い回しは番号を付けない(0)。
 _OCCASIONAL = r"(?:to occasionally|to at times|with occasional|with occasionally) heavy"
 _RAIN_SCALE = [
@@ -97,11 +99,11 @@ def extract(text: str, gaz: Gazetteer | None = None) -> list[Area]:
     paragraphs = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n|\n", text) if p.strip()]
     before = ""   # 直前の段落が言った雨の強さ
     for flat in paragraphs:
-        hits = [(m, status) for lead, status in _LEADS for m in re.finditer(lead + r"\s*(?<=[\s:])(.+?)" + _END, flat, flags=re.I)]
+        hits = [(m, status) for lead, status in _LEADS for m in re.finditer(lead + r"\s*(?<=[\s:–—-])(.+?)" + _END, flat, flags=re.I)]
         said = before
         for m, status in sorted(hits, key=lambda h: h[0].start()):
             rain = _rains(flat, m.start(1), before)
-            lm = re.match(r"(yellow|orange|red)\s+warning", m.group(0), re.I)
+            lm = re.match(r"(yellow|orange|red)\b", m.group(0), re.I)   # 色の語で始まるのは段階の行だけ(_LEADS)
             level = lm.group(1).lower() if lm else ""
             said = rain
             likelihood = "MORE" if "MORE" in m.group(0).upper().split("LIKELY")[0] else ("LESS" if status == "watch" else "")
@@ -165,10 +167,11 @@ def city_codes(areas: list[Area], gaz: Gazetteer | None = None) -> dict[str, str
     return out
 
 
-def details(areas: list[Area], gaz: Gazetteer | None = None) -> dict:
-    """発表 1 つの読み取りのうち、市町の状態(city_codes)に入らない物。D1 の advisory_details の中身。
+def details(areas: list[Area], text: str, gaz: Gazetteer | None = None) -> dict:
+    """発表 1 つの読み取りのうち、市町の状態(city_codes)に入らない物。D1 の advisory_details の中身。text は areas を読んだ本文。
 
-    - likelihood: more / less。less は「可能性は低い」とだけ言う発表(ほかの状態の文が 1 つでもあれば less にしない)
+    - likelihood: more / less。less は「可能性は低い」とだけ言う発表(ほかの状態の文が 1 つでもあれば less にしない)。
+      本文に MORE LIKELY があれば、その文の場所を読めていなくても more
     - levels: 市町コード → 大雨警報の段階(2 つの段に出た町は重い方)
     - rains: 市町コード → 雨の強さの番号。city_codes の状態を決めた文の強さ(複数あれば強い方)。
       「弱い雨が降っていて強い雨の見込み」を「強い雨が降っている」にしないため、状態の違う文の強さは混ぜない
@@ -177,6 +180,8 @@ def details(areas: list[Area], gaz: Gazetteer | None = None) -> dict:
     gaz = gaz or load()
     status = city_codes(areas, gaz)
     said = {a.likelihood for a in areas if a.likelihood}
+    if re.search(r"\bmore\s+likely\b", text, re.I):
+        said.add("MORE")
     levels: dict[str, str] = {}
     rains: dict[str, int] = {}
     words: dict[int, str] = {}
@@ -194,3 +199,15 @@ def details(areas: list[Area], gaz: Gazetteer | None = None) -> dict:
         "levels": dict(sorted(levels.items())), "rains": dict(sorted(rains.items())), "rain_words": dict(sorted(words.items())),
         "whole": sorted({a.province.code if a.province else a.region_code for a in areas if a.whole}),
     }
+
+
+def levels_unread(title: str, text: str, d: dict) -> bool:
+    """大雨警報なのに、段階を読み切れていないか(d は details() の結果)。True なら advisory_details の行を作らない(= まだ読んでいない)。
+
+    題が Heavy Rainfall Warning で FINAL でない発表は、必ず段階の行を持つ(実物の全件)。次のどちらかなら読めていない:
+    段階の付いた町が 1 つも無い / 本文が言う警報の色に、読めた一番重い段階より重い物がある(赤の行だけ読めず黄に見えるのを防ぐ)。
+    """
+    if not re.search(r"\bheavy\s+rainfall\s+warning\b", title, re.I) or re.search(r"\bfinal\b", title, re.I):
+        return False
+    top = max((LEVELS[v] for v in d["levels"].values()), default=0)
+    return not top or any(LEVELS[c.lower()] > top for c in _COLOR_WARNING.findall(text))

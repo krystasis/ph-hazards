@@ -80,6 +80,8 @@ jobs:
           D1_DAILY_BUDGET: "50000"   # 同じアカウントの opsboard の分を残す。過去分の投入が終わったら 60000 に戻してよい
           PH_HAZARDS_DEADLINE: ${{ steps.lease.outputs.deadline }}   # 期限を過ぎた実行が、後の実行の上に書かない
           D1_UNIT_STATUS: ${{ vars.D1_UNIT_STATUS }}   # リポジトリ変数を off にすると地区別の記録だけ止まる(docs/ops.md §12)
+          D1_ADVISORY_DETAILS: ${{ vars.D1_ADVISORY_DETAILS }}             # 同じく、その表だけ止まる(docs/ops.md §13)
+          D1_CYCLONE_SIGNAL_STATUS: ${{ vars.D1_CYCLONE_SIGNAL_STATUS }}   # 同じく
         run: python3 -m db.send data
 
       # 送れたところまでの manifest と、その日に書いた行数。次の回がここから続ける。

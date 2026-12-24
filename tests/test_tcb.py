@@ -246,10 +246,32 @@ class SignalLevel(unittest.TestCase):
         self.assertEqual(tcb_parse.read_signals("No Tropical Cyclone Wind Signal")[1]["status"], "none")
         for unknown in ("", "Signals are raised over Batanes"):
             self.assertEqual(tcb_parse.read_signals(unknown)[1]["status"], "unreadable")
+        for whole in ("No Tropical Cyclone\n Wind Signal.", "NO TROPICAL CYCLONE WIND SIGNAL HOISTED AT THIS TIME",
+                      "No Tropical Cyclone Wind Signal is in effect at this time.", "No Tropical Cyclone Wind Signals are in effect"):
+            self.assertEqual(tcb_parse.read_signals(whole)[1]["status"], "none", whole)
+        for part in ("Wind Signal 2\nBatanes\n62–88 km/h\nNo Tropical Cyclone Wind Signal is in effect over Visayas",
+                     "No Tropical Cyclone Wind Signal\nHowever TCWS may be raised over Batanes",
+                     "No Tropical Cyclone Wind Signal is in effect over Visayas", "No Tropical Cyclone Wind Signal No. 3 areas",
+                     "Luzon\nBatanes\nVisayas\nNo Tropical Cyclone Wind Signal"):
+            self.assertEqual(tcb_parse.read_signals(part), ([], {"status": "unreadable", "basis": None, "blocks": 0, "blocks_read": 0, "unplaced": 0, "detail": []}), part)
         rows, st = tcb_parse.read_signals(self.HEAD + "Winds of 62-88 km/h\n" + self.HEAD + "Winds of 30-60 km/h")
         self.assertEqual((len(rows), st["status"]), (1, "partial"))
         rows, st = tcb_parse.read_signals("TCWS No. 1\nBatanes and Atlantis")
         self.assertEqual((len(rows), st["status"], st["basis"], st["unplaced"]), (2, "partial", "printed", 1))
+
+    def test_本文の番号と風速が食い違う段は読まない(self):
+        block = "TCWS No. {}\nBatanes\nMeteorological Condition\nWinds of {} km/h may be expected\n"
+        rows, st = tcb_parse.read_signals(block.format(2, "62-88") + block.format(1, "89-117"))
+        self.assertEqual(([(r["signal"], r["area"]) for r in rows], st["status"], st["blocks_read"]), ([(2, "Batanes")], "partial", 1))
+        self.assertEqual(st["detail"][1], {"signal": None, "basis": None, "wind": "89-117", "areas": 0})
+        self.assertEqual(tcb_parse.read_signals(block.format(1, "89-117"))[1]["status"], "unreadable")
+        for wind in ("39-61", "30-60"):   # 一致する / 風速から段階が決まらない(食い違いとは言えない)
+            self.assertEqual(tcb_parse.read_signals(block.format(1, wind))[1]["status"], "read", wind)
+
+    def test_画像の解像度を番号と読まない(self):
+        f = lambda src: tcb_parse.image_level(f'<img src="/img/{src}">')  # noqa: E731
+        self.assertEqual([f(s) for s in ("tcws-2x.png", "tcws-1.5x.png", "signal2x.png", "tcws-12.png", "signal-1a2b.png", "tcws@2x.png")], [None] * 6)
+        self.assertEqual([f(s) for s in ("signal_3@2x.png", "tcws_3-2x.png", "tcws-2.png", "TCWS No. 4.png", "signal5")], [3, 3, 2, 4, 5])
 
     def test_画像の名前から番号を取る(self):
         """SYNTHETIC: 実物の HTML は手元に無い。番号が画像だという推測に備えた物。"""
@@ -288,7 +310,7 @@ class Export(unittest.TestCase):
         self.addCleanup(con.close)
         con.execute("DROP TABLE cyclone_signal_status")
         manifest: dict = {}
-        for table in export.SOURCE_TABLES["pagasa-tcb"][1:]:
+        for table in (*export.SOURCE_TABLES["pagasa-tcb"][1:], "cyclone_signal_status"):
             u = export._rowhash_unit(table, t, manifest)
             con.executescript("\n".join(u.statements))
             u.apply(manifest)
@@ -397,7 +419,7 @@ class SignalWatch(unittest.TestCase):
         self.assertEqual((n2, first2), (n, False))
         self.assertEqual(state["signals_seen_first"], self.now.isoformat())
 
-    def test_読み切れない公報は初めての回だけ赤(self):
+    def test_読み切れない公報は台風ごとに初めての回だけ赤(self):
         from collector import run
         head, _, _ = self.quiet["text"].partition("Wind Signal")
         bad = {"sha": "u", "text": head + "Wind Signal\n\nTropical Cyclone Wind Signal no.\n\nAffected Areas\n\nBatanes"}
@@ -405,6 +427,10 @@ class SignalWatch(unittest.TestCase):
         self.assertEqual(run.signal_unread([self.quiet, self.loud], state, self.now), (0, False))
         self.assertEqual(run.signal_unread([bad], state, self.now), (1, True))
         self.assertEqual(run.signal_unread([bad], state, self.now), (1, False))
+        self.assertEqual(state["signals_unread_first"], {"Queenie": self.now.isoformat()})
+        nxt = {"sha": "v", "text": bad["text"].replace("Queenie", "Tomas")}            # 次の台風でまた読めない
+        self.assertEqual(run.signal_unread([bad, nxt], state, self.now), (2, True))
+        self.assertEqual(run.signal_unread([bad, nxt], state, self.now), (2, False))
         self.assertEqual(run.signal_watch([bad], state, self.now), (0, False))
 
     def test_run_tcb_の終了コード(self):

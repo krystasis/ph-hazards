@@ -305,15 +305,18 @@ def _parse_tcb(r: dict) -> dict:
 
 
 def signal_unread(stored: list[dict], state: dict, now: datetime) -> tuple[int, bool]:
-    """新しく足した公報のうちシグナルの欄を読み切れなかった数と、「それが初めてか」。初めての回だけ赤くする(signals_unread_first)。
+    """新しく足した公報のうちシグナルの欄を読み切れなかった数と、「その台風で初めてか」。**台風ごとに**初めての回だけ赤くする
+    (state の signals_unread_first に {台風の名前: 時刻} を残す。1 度きりにすると、次に書式が変わったときに気付けない)。
 
     行が 0 のまま黙って緑で通ると、書式が変わったことに気付けない(2026-10 の Rosal がそうだった)。
     """
-    n = sum(_parse_tcb(r)["signal_status"]["status"] in ("partial", "unreadable") for r in stored)
-    first = bool(n) and not state.get("signals_unread_first")
-    if first:
-        state["signals_unread_first"] = now.isoformat()
-    return n, first
+    unread = [a["name"] or "?" for a in map(_parse_tcb, stored) if a["signal_status"]["status"] in ("partial", "unreadable")]
+    if not unread:
+        return 0, False
+    seen = state.setdefault("signals_unread_first", {})
+    new = set(unread) - set(seen)
+    seen.update(dict.fromkeys(sorted(new), now.isoformat()))
+    return len(unread), bool(new)
 
 
 def run_tcb(now, force) -> tuple[bool, str]:

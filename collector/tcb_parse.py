@@ -185,7 +185,9 @@ def parse(text: str, gaz: Gazetteer | None = None, signal_html: list[str] | None
 # 段の見出し。行の頭にある物だけ(説明文の中の「signal no. 2」を見出しにしない)。番号は無いことがある(実物はすべて無い)。
 _SIGNAL = re.compile(r"^[ \t]*(?:Tropical\s+Cyclone\s+)?(?:TCWS|Wind\s+Signal|Signal)[ \t]*(?:No\b\.?|Number\b|#)"
                      r"(?:\s*([1-5])\b(?!\s*[-–]))?", re.I | re.M)
-_NO_SIGNAL = re.compile(r"No Tropical Cyclone Wind Signal", re.I)
+# 「シグナルなし」と言い切る文。**欄の全体がこの 1 文のときだけ**当てる(fullmatch)。実物は 1 行目の語だけ。後ろに付いてよいのは下の言い回しだけで、
+# 「in effect over Visayas」(一部の島だけ)や「However, …」が続けば当たらない。
+_NO_SIGNAL = re.compile(r"No Tropical Cyclone Wind Signals?(?: (?:is |are )?(?:in effect|hoisted))?(?: at this time)?\s?\.?", re.I)
 # PAGASA の段階の定義(km/h)。上限の None は「185 以上」。ここに無い範囲からは段階を決めない。
 WIND_RANGES = {(39, 61): 1, (62, 88): 2, (89, 117): 3, (118, 184): 4, (185, None): 5}
 _KMH = r"\s*(?:km/h|kph)"
@@ -193,7 +195,7 @@ _RANGE = re.compile(rf"(\d+)(?:{_KMH})?\s*(?:-|–|(?:and\s+)?up\s+to|to)\s*(\d+
 _OPEN = re.compile(rf"(?:(?:greater|more|higher)\s+than|at\s+least|exceeding)\s+(\d+){_KMH}"
                    rf"|(\d+){_KMH}\s+(?:or|and)\s+(?:higher|greater|above|more|stronger)", re.I)
 _IMG_ATTR = re.compile(r"""\b(?:src|alt|title)\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
-_IMG_NUMBER = re.compile(r"(?:signal|tcws)[\s_-]*(?:no\.?)?[\s_-]*([1-5])(?!\d)", re.I)
+_IMG_NUMBER = re.compile(r"(?:signal|tcws)[\s_-]*(?:no\.?)?[\s_-]*([1-5])(?![A-Za-z0-9]|\.\d)", re.I)   # 「tcws-2x」「tcws-1.5x」の解像度は番号でない
 _ISLAND_HEAD = re.compile(r"(?:^|\n|(?<=\s))(Luzon|Visayas|Mindanao)\s*(?::|\n|$)", re.I)
 # 地域の塊の後に並ぶ説明の欄(Wind threat など)。ここから先は場所ではない。
 _DESCRIPTOR = re.compile(r"\b(Meteorological Condition|Impact of the Wind|Precautionary Measures|What To Do|"
@@ -284,12 +286,12 @@ def image_level(fragment: str) -> int | None:
 def _level(printed: str | None, block: str, fragment: str) -> tuple[int | None, str | None, str]:
     """1 段の (段階, 決め方, 風速の範囲)。決め方は printed(本文の番号)/ image(画像の名前)/ wind_range(風速の範囲)。"""
     by_wind, wind = wind_level(block)
-    if printed:
-        return int(printed), "printed", wind
-    if (img := image_level(fragment)):
-        # 画像と風速が食い違うなら、どちらも信用しない
-        return (None, None, wind) if by_wind and by_wind != img else (img, "image", wind)
-    return by_wind, "wind_range" if by_wind else None, wind
+    named, basis = (int(printed), "printed") if printed else (image_level(fragment), "image")
+    if not named:
+        return by_wind, "wind_range" if by_wind else None, wind
+    if by_wind and by_wind != named:   # 番号と風速が食い違うなら、どちらも信用しない
+        return None, None, wind
+    return named, basis, wind
 
 
 def parse_signals(section: str, gaz: Gazetteer | None = None) -> list[dict]:
@@ -300,7 +302,7 @@ def read_signals(section: str, gaz: Gazetteer | None = None, signal_html: list[s
     """「Wind Signal」の欄 → ([{signal, area, area_kind, province_code, city_code}], 読めたかどうか)。
 
     2 つ目は {status, basis, blocks, blocks_read, unplaced, detail}。**行が 0 のときに「シグナルなし」と「読めない」を分ける**ための物:
-    - status: none = 公報が「No Tropical Cyclone Wind Signal」と明示 / read = 全部の段の段階と地域が読め、全部の地域が場所に当たった /
+    - status: none = 欄の全体が「No Tropical Cyclone Wind Signal」の 1 文だけ / read = 全部の段の段階と地域が読め、全部の地域が場所に当たった /
       partial = 一部だけ / unreadable = 段はあるのに 1 つも読めない、または欄が無い・知らない書き方
     - basis: 段階の決め方(printed / image / wind_range。混ざれば mixed)。detail は段ごとの {signal, basis, wind, areas}
     - unplaced: 市町にも州にも当たらなかった地域の数
@@ -308,7 +310,7 @@ def read_signals(section: str, gaz: Gazetteer | None = None, signal_html: list[s
     書式(2026-10 の Rosal の実物。「TCWS No. N」と番号が文字で出る書き方は手で作った例だけ):
     - 行頭の「Tropical Cyclone Wind Signal no.」の後に「Affected Areas」、その段階の地域が並ぶ。
       「Luzon」「Visayas」「Mindanao」の島の見出しと、地域が無い印の「-」は読み飛ばす。「Meteorological Condition」などの説明の欄からは場所として読まない。
-    - 段階は本文の番号 → 見出しの画像 → 風速の範囲の順で決める(`_level`)。決まらない段の地域は行にしない。
+    - 段階は本文の番号 → 見出しの画像 → 風速の範囲の順で決める(`_level`)。番号が風速の範囲と食い違う段と、決まらない段の地域は行にしない。
     - 地域はコンマと「and」「including」で区切る。1 つずつ:
       - 州名 → area_kind=province(Metro Manila は地域コード 1300000000 を province_code に入れる)
       - 「the northern portion of X (Town1, Town2)」→ area_kind=portion の行(province_code=X)と、
@@ -322,7 +324,7 @@ def read_signals(section: str, gaz: Gazetteer | None = None, signal_html: list[s
     """
     marks = list(_SIGNAL.finditer(section))
     if not marks:
-        status = "none" if _NO_SIGNAL.search(section) else "unreadable"
+        status = "none" if _NO_SIGNAL.fullmatch(" ".join(section.split())) else "unreadable"
         return [], {"status": status, "basis": None, "blocks": 0, "blocks_read": 0, "unplaced": 0, "detail": []}
     g = gaz or load_gazetteer()
     # 残したタグは番号の無い見出しの分だけ。数が合わなければ、どれがどの段か言えないので使わない。

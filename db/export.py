@@ -20,7 +20,7 @@ import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from places.advisory_places import LEVELS, city_codes, details, extract
+from places.advisory_places import LEVELS, city_codes, details, extract, levels_unread
 from collector.pagasa_regional import KEY as REGIONAL, PRODUCTS, PROVINCE_DAY, REGIONS
 from collector.pagasa_tcb import clean_text as clean_tcb
 from collector.tcb_parse import parse as parse_tcb
@@ -89,8 +89,8 @@ WATERMARK = {"river_levels": "time_pht", "cyclone_bulletins": "fetched_utc", "ad
 # 地震の本体(earthquakes)は直近の月だけを数え、過去分の積み残しは含めない(含めると時刻が永久に進まない)。
 # 取得元・表を足したらここにも足す(tests/test_unit_status.py が漏れを見つける)。
 SOURCE_TABLES = {
-    REGIONAL: ("advisories", "advisory_cities", "advisory_summary", "advisory_details", "regional_outlook", "province_outlook"),
-    "pagasa-tcb": ("cyclone_bulletins", "cyclone_advisories", "cyclone_signals", "cyclone_signal_status"),
+    REGIONAL: ("advisories", "advisory_cities", "advisory_summary", "regional_outlook", "province_outlook"),
+    "pagasa-tcb": ("cyclone_bulletins", "cyclone_advisories", "cyclone_signals"),
     "pagasa-ffws": ("river_levels",),
     "pagasa-flood": ("dam_levels", "flood_watch"),
     "phivolcs-volcano": ("volcano_alert",),
@@ -98,6 +98,9 @@ SOURCE_TABLES = {
                     "city_quake_months", "daily_quake_counts", "earthquakes"),
 }
 OTHER_TABLES = ("hazard_susceptibility",)   # 定期の取得元を持たない表
+# 後から足した表 → その取得元。取得元の時刻と地区別の記録の**後ろ**で送る(失敗しても、ほかの表と時刻を止めない)。
+# どちらも「行が無い = まだ読んでいない・分からない」が読み手との約束なので、時刻より遅れてよい。環境変数 D1_<表の名前>=off で止まる(db/send.py)。
+LATE_TABLES = {"advisory_details": REGIONAL, "cyclone_signal_status": "pagasa-tcb"}
 UNIT_SOURCES = {REGIONAL: [(u, p) for u in REGIONS for p in PRODUCTS]}   # 地区別の記録を持つ取得元と、そろっているべき行
 # 集計の表は、元の地震の付け替え(aliases.json の追加など)で行が消えることがある。manifest にあって今回無い行は D1 からも消す。
 # 台風の 3 表も、解析の直しで行が消えることがある(シグナルの読み違いを直したときなど)。
@@ -304,7 +307,9 @@ def advisory_rows(f: Source) -> dict[str, dict]:
         for code, status in codes.items():
             t["advisory_cities"][(code, a["id"])] = {"_wm": seen, "advisory_id": a["id"], "city_code": code, "status": status, "expires_at": exp}
         t["advisory_summary"][(a["id"],)] = advisory_summary(t["advisories"][(a["id"],)], codes, seen)
-        t["advisory_details"][(a["id"],)] = advisory_details(a["id"], details(areas), seen)
+        d = details(areas, a["text"])
+        if not levels_unread(a.get("title", ""), a["text"], d):   # 段階を読み切れない大雨警報は行を作らない(行が無い = まだ読んでいない)
+            t["advisory_details"][(a["id"],)] = advisory_details(a["id"], d, seen)
     return t
 
 
@@ -891,13 +896,15 @@ def _unit_status_unit(source: str, tables: dict, manifest: dict, needs: tuple[st
     return Unit(f"source_unit_status:{source}", "source_unit_status", statements, len(rows) if send else 0, patch, needs=needs)
 
 
-def plan(tables: dict, manifest: dict, max_rows: int | None = None, unit_status: bool = True) -> list[Unit]:
+def plan(tables: dict, manifest: dict, max_rows: int | None = None, unit_status: bool = True,
+         skip: frozenset[str] = frozenset()) -> list[Unit]:
     """送る単位を、送る順に並べて返す。
 
-    取得元ごとに「データ本体 → その取得元の時刻」。地震(直近の月)まで終わったら地区別の記録、最後に過去分の地震(新しい月から)。
+    取得元ごとに「データ本体 → その取得元の時刻」。地震(直近の月)まで終わったら地区別の記録、後から足した表(LATE_TABLES)、
+    最後に過去分の地震(新しい月から)。
     時刻は本体が全部送れた後にしか進まないので、途中で止まっても D1 の時刻が中身より新しくならない。
-    地区別の記録を最後にまとめるのは、後から足したこの表の失敗で、ほかの取得元を止めないため。
-    unit_status=False なら地区別の記録を送らない(manifest も触らない)。ほかの表には影響しない。
+    地区別の記録と LATE_TABLES を後ろにまとめるのは、後から足したこれらの表の失敗で、ほかの取得元を止めないため。
+    unit_status=False なら地区別の記録を、skip に入れた LATE_TABLES の表はその表を送らない(manifest も触らない)。ほかの表には影響しない。
     """
     eq = _eq_units(tables, manifest, max_rows)
     units: list[Unit] = []
@@ -918,6 +925,11 @@ def plan(tables: dict, manifest: dict, max_rows: int | None = None, unit_status:
         units.append(_status_unit("source_status", rest, tables, manifest, tuple(u.key for u in units)))
     if unit_status:
         units += [_unit_status_unit(s, tables, manifest, needs[s]) for s in UNIT_SOURCES]
+    for t, source in LATE_TABLES.items():
+        if t not in skip:
+            u = (_watermark_unit if t in WATERMARK else _rowhash_unit)(t, tables, manifest)
+            u.needs = needs[source]
+            units.append(u)
     return units + [u for u in eq if u.backlog]
 
 

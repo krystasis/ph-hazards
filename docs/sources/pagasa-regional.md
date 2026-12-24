@@ -72,8 +72,8 @@
 | 題 | 本文 | 出し方 |
 |---|---|---|
 | Thunderstorm Watch | MORE LIKELY(全件) | `advisory_cities.status` = watch、`advisory_details.likelihood` = more |
-| Thunderstorm Information | LESS LIKELY(全件)。**警報ではない** | status は watch のまま(既存の読み手を壊さない)、likelihood = less |
-| Heavy Rainfall Warning | 段階の行(`Orange Warning: …` / `YELLOW WARNING LEVEL: …`)と、別の町を挙げる「Meanwhile, …」の文 | 段階の行の町は status = expected(起きているとは書かれていない)、段階は `levels_json`。「Meanwhile」だけの町に段階は無い |
+| Thunderstorm Information | LESS LIKELY(全件)。**警報ではない** | status は watch のまま(既存の読み手を壊さない)、likelihood = less。本文に MORE LIKELY が 1 つでもあれば(その文の場所を読めなくても)less にしない |
+| Heavy Rainfall Warning | 段階の行(`Orange Warning: …` / `YELLOW WARNING LEVEL: …`)と、別の町を挙げる「Meanwhile, …」の文 | 段階の行の町は status = expected(起きているとは書かれていない)、段階は `levels_json`。「Meanwhile」だけの町に段階は無い。FINAL でないのに段階を読み切れなければ、`advisory_details` の行を**作らない**(下) |
 | Rainfall Advisory | 強さは light to moderate 〜 moderate to heavy | 町ごとの強さを `rains_json`(番号)、本文の語を `rain_words_json` |
 
 - NCR の雨の発表は「Light to moderate rains **affecting** Quezon(…)」「**expect** light to moderate rains **over** …」と書く(is / are が無い)。
@@ -82,3 +82,24 @@
   括弧の中の州を 1 つずつ全域として読む。括弧の無い GMMA は範囲を決めつけない(外れとして残す)。
 - 取得元のひな形の差し込み漏れ(`{EXPECTED INTENSITY} rains`・`{YELLOW HAZARD}`)がまれにある。地名は読み、強さは空にする。
 - 場所が 1 つも付かないのは、終わりの知らせ(FINAL)と、地名の書かれていない発表だけ。
+- **段階を読み切れない大雨警報**(`levels_unread`): 題が Heavy Rainfall Warning で FINAL でないのに、段階の付いた町が 1 つも無いか、本文が言う警報の色に
+  読めた段階より重い物がある発表。`advisory_details` の行を作らないので、サイトは「まだ読んでいない」として題と本文の判定に戻る。実物では 0 件。
+  段階の行は「色 + (Heavy) Rainfall(任意)+ Warning + Level(任意)+ `:` か `-`」を読む(Rainfall の入る形と `-` は実物ではまだ見ていない)。
+
+### 過去の発表を埋める(未実行。1 回きり、実行は持ち主の判断)
+2026-12-25 の再解析より前の発表は、`advisory_cities` と `advisory_summary` が**古い解析のまま D1 に残る**(差分送信は送信位置より新しい行だけ送る)。
+`advisory_details` は新しい表なので全件入る。そのため過去の 982 件では、明細(`levels_json` / `rains_json` / `whole_json`)にある町が町の行に無い。
+発令中の発表には関係しない(2026-12-25 より後の発表は新しい解析で入る)。過去の発表のページで町をそろえたいときだけ、次で埋める。
+
+- 送るのは差分だけ: 増える町の行 17,380 + 町が変わる発表の要約 982(2026-12-24 までの実測。減る町・状態の変わる町は 0)。
+- `rows_written` の見込みは索引込みで 3.5〜5 万(未計測)。1 日の枠をほかと分け合うので、**2 日以上に分ける**(既定は 1 回 2 万まで)。
+  この分は `state/d1-usage.json` に数えられない。送る日は、その日の `rows_written` と合わせて無料枠 10 万(アカウント全体)に収まるかを先に見る。
+
+1. 再解析のコードが main に入り、定期の送信が 1 回通った後に、手元の clone を最新にする。
+2. 数を見る(通信しない・何も書かない): `python3 -m db.backfill_advisories data`。
+   件数が上と大きく違う、または「想定外なので止める」と出たら送らない。
+3. 1 日目: `python3 -m db.backfill_advisories data --until <手順 1 の送信の時刻(UTC の ISO)> --send`
+   (資格情報は `db.send` と同じ環境変数、または `--via wrangler …`)。最後に出る「続きは --start N」を控える。
+4. 翌日(UTC)から: 同じ `--until` に `--start N` を付けて、「全部送った」と出るまで。途中で失敗しても、同じ番号からやり直してよい。
+5. 確かめる: `SELECT SUM(n_towns) FROM advisory_summary WHERE issued_at < '2026-12-24T12:00'` を手順 3 の前と終わった後に 1 回ずつ引き、
+   増えた数が手順 2 で出た「町の行」の数と同じ(読み取りは発表の数だけ)。

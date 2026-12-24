@@ -188,7 +188,10 @@ CREATE INDEX IF NOT EXISTS advs_expires ON advisory_summary (expires_at);
 -- 注意報 1 つ 1 行。本文から読んだ物のうち、advisory_cities / advisory_summary の status(watch / expected / occurring)に
 -- 入らない物(places/advisory_places.py の details)。既存の 2 表の値の意味は変えていない。advisory_id で結ぶ。
 -- **行が無い発表は「まだ読んでいない」**(題と本文で見分ける)。行があって値が空なら「本文に書かれていない」。
---   likelihood      = more(MORE LIKELY)/ less(LESS LIKELY だけの発表 = 警報ではない。町の行の status は watch のまま)/ NULL
+-- 大雨警報(題が Heavy Rainfall Warning で FINAL でない物)の段階を読み切れなければ、行を作らない(levels_unread)。
+-- つまり行がある大雨警報の level が NULL なのは FINAL だけ。
+--   likelihood      = more(MORE LIKELY)/ less(LESS LIKELY だけの発表 = 警報ではない。町の行の status は watch のまま。
+--                     本文に MORE LIKELY があれば less にしない)/ NULL
 --   level           = 大雨警報の一番重い段階 yellow / orange / red。段階の行が無ければ NULL
 --   rain            = 町の中で一番強い雨の番号。1 light to moderate / 2 light to moderate + 時々 heavy / 3 moderate + 時々 heavy /
 --                     4 moderate to heavy / 5 heavy / 6 heavy to intense / 7 intense to torrential。書かれていない・知らない言い回しは NULL
@@ -230,7 +233,7 @@ CREATE INDEX IF NOT EXISTS cycs_prov ON cyclone_signals (province_code, sha);
 CREATE INDEX IF NOT EXISTS cycs_city ON cyclone_signals (city_code, sha);
 
 -- 公報ごとに、シグナルの欄を読めたか。1 公報 1 行(cyclone_advisories と同じ sha)。status:
---   none       = 公報が「No Tropical Cyclone Wind Signal」と明示。**「シグナルなし」と言ってよいのはこれだけ**
+--   none       = 欄の全体が「No Tropical Cyclone Wind Signal」の 1 文だけ。**「シグナルなし」と言ってよいのはこれだけ**
 --   read       = 全部の段の段階と地域が読め、全部の地域が市町か州に当たった
 --   partial    = 一部だけ読めた(読めない段がある、または場所に当たらない名前が unplaced 個ある)
 --   unreadable = シグナルの段があるのに読めない、または欄が無い・知らない書き方
