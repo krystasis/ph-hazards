@@ -30,6 +30,8 @@
 - `db/schema.sql` — D1 のスキーマ。問い合わせは全部インデックスで引ける形にする(D1 の無料枠は走査した行数で数える)。
 - `db/export.py` — **前回から変わった行だけ**の SQL を作る。月のファイルを丸ごと送らない(1 日 10 万行の上限を超える)。
   `plan()` が SQL を「単位」に区切る(表 1 つ、または地震の 1 か月)。単位は *全部送れたときだけ* manifest を進める最小のかたまり。
+- `db/cache.py` — 変わっていないファイルの計算を省くキャッシュ。予備だけが使う(clone の `logs/export-cache/`、消してよい。`docs/ops.md` §11)。
+  **送る SQL はキャッシュの有無で変わらない**のが決まり。`build()` に表や計算を足したら `tests/test_export_cache.py` で両方を比べる。
 - `db/send.py` — その単位を D1 へ送る。下の決まりを守る。
 - `db/verify_local.py` — 手元の SQLite でスキーマ・差分・削除の追従・問い合わせ計画を確かめる。
 - `db/prsd_regions.json` — PSGC の地域(割れている地域は州)→ PRSD。`python3 -m db.prsd_regions data` で注意報から作り直す。

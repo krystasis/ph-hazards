@@ -40,6 +40,7 @@ PROVINCE_ALIASES = {
 }
 
 
+@lru_cache(maxsize=65536)   # 同じ地名が何万回も来る。書き出しの所要の半分がここだった
 def key(name: str) -> str:
     s = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
     s = re.sub(r"([a-z])([A-Z])", r"\1 \2", s).lower()  # 「CebuCity」→「cebu city」
@@ -74,6 +75,7 @@ class Gazetteer:
         self.cities: dict[str, Place] = {}
         self.province_by_key: dict[str, Place] = {}
         self.cities_by_key: dict[str, list[Place]] = {}
+        self._in_province: dict[str, list[Place]] = {}
         for r in provinces:
             p = Place(r["psgc_code"], r["name"], "Prov", r["psgc_code"], r["region_code"], *_coord(r))
             self.provinces[p.code] = p
@@ -86,6 +88,7 @@ class Gazetteer:
             c = Place(r["psgc_code"], r["name"], r["geographic_level"], r["province_code"], r["region_code"], *_coord(r))
             self.cities[c.code] = c
             self.cities_by_key.setdefault(key(r["name"]), []).append(c)
+            self._in_province.setdefault(c.province_code, []).append(c)
         # 手で足す対応表(バランガイ名や旧称で書かれる物)。"州の鍵|名前の鍵" → 市町コード
         self.aliases: dict[str, str] = {}
         if ALIASES.exists():
@@ -102,7 +105,7 @@ class Gazetteer:
         return REGION_ALIASES.get(key(name))
 
     def cities_in_province(self, province_code: str) -> list[Place]:
-        return [c for c in self.cities.values() if c.province_code == province_code]
+        return self._in_province.get(province_code, [])
 
     def cities_in_region(self, region_code: str) -> list[Place]:
         return [c for c in self.cities.values() if c.region_code == region_code and c.level != "SubMun"]

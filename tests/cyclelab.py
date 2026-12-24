@@ -29,7 +29,7 @@ from pathlib import Path
 p = Path("state/d1-manifest.json")
 n = json.loads(p.read_text())["n"] + 1 if p.exists() else 1
 p.write_text(json.dumps({"n": n}))
-print("D1 stub", n, os.environ.get("CLOUDFLARE_API_TOKEN"))
+print("D1 stub", n, os.environ.get("CLOUDFLARE_API_TOKEN"), "cache", os.environ.get("PH_HAZARDS_EXPORT_CACHE"))
 sys.exit(int(os.environ.get("D1_STUB_EXIT", "0")))
 '''
 

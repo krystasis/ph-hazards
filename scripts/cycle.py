@@ -472,6 +472,7 @@ def main() -> int:
     ap.add_argument("--dry-run", "-n", action="store_true")
     args = ap.parse_args()
     os.environ["PH_HAZARDS_LEDGER"] = str(LOGS / "ledger")
+    os.environ["PH_HAZARDS_EXPORT_CACHE"] = str(LOGS / "export-cache")   # 一時の作業ツリーの外。消してよい(db/cache.py)
     if args.dry_run:
         return dry_run()
     (LOGS / "stamps").mkdir(parents=True, exist_ok=True)

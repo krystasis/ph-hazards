@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import io
 import json
 import re
 from datetime import datetime, timedelta
@@ -26,6 +27,7 @@ from collector.tcb_parse import parse as parse_tcb
 from places.eq_places import resolve
 from places.gazetteer import load as load_gazetteer
 from . import rates
+from .cache import Cache, Source, from_env, sources
 
 MAX_SQL_BYTES = 90_000  # D1 は 1 文 100KB まで
 
@@ -111,13 +113,12 @@ DELETE_GONE |= {"hazard_susceptibility"}
 _HOURS = re.compile(r"(\d+)\s*(?:to\s*(\d+)\s*)?hours?|an\s+hour", re.I)
 
 
-def _csv(path: Path) -> list[dict]:
-    with path.open(newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+def _csv(f: Source | Path) -> list[dict]:
+    return list(csv.DictReader(io.TextIOWrapper(io.BytesIO(f.read_bytes()), encoding="utf-8", newline="")))
 
 
-def _jsonl(path: Path) -> list[dict]:
-    return [json.loads(line) for line in path.open(encoding="utf-8") if line.strip()]
+def _jsonl(f: Source | Path) -> list[dict]:
+    return [json.loads(line) for line in io.TextIOWrapper(io.BytesIO(f.read_bytes()), encoding="utf-8") if line.strip()]
 
 
 def _expires(issued_at: str, text: str) -> str:
@@ -169,87 +170,274 @@ def unit_status(state: Path) -> dict[tuple, dict]:
     return rows
 
 
-def build(data: Path, state: Path | None = None) -> dict[str, dict[tuple, dict]]:
-    """データファイル → テーブルごとの {主キー: 行}。"""
+def build(data: Path, state: Path | None = None, cache: Cache | None = None) -> dict[str, dict[tuple, dict]]:
+    """データファイル → テーブルごとの {主キー: 行}。
+
+    cache(db/cache.py)を渡すと、変わっていないファイルは要約だけを使い、行の多い表は「要る行だけ後から作る」形
+    (EqMonths / Appended / Hashed)で返す。`plan()` が出す SQL は渡さないときと同じ(tests/test_export_cache.py)。
+    要約からは同じ結果を言い切れない並びのとき(同じ鍵が 2 つのファイルにあるなど)は、その表を全部読む。
+    """
     t: dict[str, dict[tuple, dict]] = {name: {} for name in COLUMNS}
     state = state if state is not None else data.parent / "state"
     t["source_status"], t["source_unit_status"] = source_status(state), unit_status(state)
-    stats: dict[str, dict] = {}
+    quake_tables(data, t, cache)
 
-    for f in sorted((data / "earthquakes").glob("*.csv")):
-        for r in _csv(f):
-            p = resolve(r["location"])
-            row = {
-                "event_id": r["event_id"], "occurred_at": r["datetime_pht"], "lat": r["lat"], "lon": r["lon"],
-                "depth_km": r["depth_km"], "mag": r["mag"], "location": r["location"],
-                "city_code": p.city.code if p.city else "", "province_code": p.province.code if p.province else "",
-                "distance_km": "" if p.distance_km is None else str(p.distance_km), "bearing": p.bearing,
-            }
-            row["row_hash"] = _hash(row)
-            t["earthquakes"][(row["event_id"],)] = row
-            if row["city_code"]:
-                s = stats.setdefault(row["city_code"], {"city_code": row["city_code"], "total": 0, "m4_plus": 0,
-                                                        "max_mag": 0.0, "max_mag_at": "", "first_at": "9", "last_at": ""})
-                mag = float(row["mag"] or 0)
-                s["total"] += 1
-                s["m4_plus"] += mag >= 4
-                if mag > s["max_mag"]:
-                    s["max_mag"], s["max_mag_at"] = mag, row["occurred_at"]
-                s["first_at"], s["last_at"] = min(s["first_at"], row["occurred_at"]), max(s["last_at"], row["occurred_at"])
-    for s in stats.values():
-        t["city_quake_stats"][(s["city_code"],)] = {k: str(v) for k, v in s.items()}
-    for r in rates.city_rates(t["earthquakes"].values()):
-        t["city_quake_rates"][(r["city_code"],)] = r
-    for (eid,), row in t["earthquakes"].items():
-        if float(row["mag"] or 0) >= rates.BIG_MAG:
-            t["big_quakes"][(eid,)] = {c: row[c] for c in COLUMNS["big_quakes"]}
-    t["_months_since"] = quake_aggregates(t)
-    for f in sorted((data / "outlook").glob("*.jsonl")):
-        for o in _jsonl(f):
-            for d in o.get("days") or []:
-                row = {"region": o["region"], "issued_at": o["issued_at"], "day_index": str(d["day_index"]),
-                       "day_name": d.get("name") or "", "tmin": _s(d.get("tmin")), "tmax": _s(d.get("tmax")),
-                       "wind": d.get("wind") or "", "direction": d.get("direction") or "", "coastal": d.get("coastal") or ""}
-                t["regional_outlook"][(row["region"], row["issued_at"], row["day_index"])] = row
-            names = [d.get("name") or "" for d in o.get("days") or []]
-            for p in (o.get("provinces") or {}).values():
-                code = outlook_place(p.get("name") or "")
-                if not code:
-                    continue   # 当たらない名前は送らない(docs/sources/pagasa-regional.md に一覧)
-                for i, d in enumerate(p.get("days") or []):
-                    v = dict(zip(PROVINCE_DAY, d))
-                    row = {"province_code": code, "issued_at": o["issued_at"], "day_index": str(i),
-                           "day_name": names[i] if i < len(names) else "", "tmin": _s(v.get("tmin")), "tmax": _s(v.get("tmax")),
-                           "wind": v.get("wind") or "", "direction": v.get("direction") or "", "coastal": v.get("coastal") or ""}
-                    t["province_outlook"][(code, o["issued_at"], str(i))] = row
+    outlook = sources(data / "outlook", "*.jsonl")
+    if cache:
+        parts = [(f, cache.part("outlook", f, _outlook_part)) for f in outlook]
+        for table in OUTLOOK:
+            t[table] = Hashed(table, parts, outlook_rows)
+    else:
+        _load_all(t, OUTLOOK, outlook, outlook_rows)
 
-    for f in sorted((data / "advisories").glob("*.jsonl")):
-        for a in _jsonl(f):
-            exp = _expires(a.get("issued_at", ""), a["text"])
-            seen = a.get("first_seen_utc", "")
-            t["advisories"][(a["id"],)] = {
-                "_wm": seen,
-                "id": a["id"], "region": a["region"], "kind": a["kind"], "title": a.get("title", ""),
-                "number": a.get("number", ""), "issued_at": a.get("issued_at", ""), "expires_at": exp,
-                "text": a["text"], "first_seen": a.get("first_seen_utc", ""),
-            }
-            codes = city_codes(extract(a["text"]))
-            for code, status in codes.items():
-                t["advisory_cities"][(code, a["id"])] = {"_wm": seen, "advisory_id": a["id"], "city_code": code, "status": status, "expires_at": exp}
-            t["advisory_summary"][(a["id"],)] = advisory_summary(t["advisories"][(a["id"],)], codes, seen)
+    advisories = sources(data / "advisories", "*.jsonl")
+    parts = [(f, cache.part("advisories", f, _advisory_part)) for f in advisories] if cache else []
+    ids = [i for _, p in parts for i in p["ids"]]
+    if cache and len(ids) == len(set(ids)):   # 同じ注意報が 2 つのファイルにあれば、後のファイルの勝ちを全部読んで決める
+        for table in ADVISORY:
+            t[table] = Appended(table, parts, advisory_rows)
+    else:
+        _load_all(t, ADVISORY, advisories, advisory_rows)
+
+    river = sources(data / "river_levels")
+    if cache:   # 鍵に時刻(= 送信位置を測る値)が入っているので、ファイルをまたいで重なっても結果は変わらない
+        t["river_levels"] = Appended("river_levels", [(f, cache.part("river_levels", f, _river_part)) for f in river], river_rows)
+    else:
+        _load_all(t, ("river_levels",), river, river_rows)
 
     for table, folder, reader in [("dam_levels", "dams", _csv), ("flood_watch", "flood_watch", _csv),
-                                  ("river_levels", "river_levels", _csv), ("volcano_alert", "volcano_alert", _csv),
-                                  ("cyclone_bulletins", "tcb", _jsonl)]:
-        for f in sorted((data / folder).glob("*")):
-            for r in reader(f):
-                row = {c: str(r.get(c, "")) for c in COLUMNS[table]}
-                if table in WATERMARK:
-                    row["_wm"] = row[WATERMARK[table]]
-                t[table][tuple(row[k] for k in KEYS[table])] = row
+                                  ("volcano_alert", "volcano_alert", _csv), ("cyclone_bulletins", "tcb", _jsonl)]:
+        for f in sources(data / folder):
+            t[table].update(_plain_rows(table, reader(f)))
     cyclone_tables(data, t)
     hazard_table(data, t)
     return t
+
+
+# ---- ファイル 1 つ → 行。build() の全件計算と、キャッシュを使うときの「要るファイルだけ」の両方がこれを使う ----
+
+OUTLOOK = ("regional_outlook", "province_outlook")
+ADVISORY = ("advisories", "advisory_cities", "advisory_summary")
+
+
+def _load_all(t: dict, tables: tuple[str, ...], files: list[Source], load) -> None:
+    for f in files:
+        rows = load(f)
+        for table in tables:
+            t[table].update(rows[table])
+
+
+def _plain_rows(table: str, records: list[dict]) -> dict[tuple, dict]:
+    """列をそのまま写すだけの表。"""
+    out: dict[tuple, dict] = {}
+    for r in records:
+        row = {c: str(r.get(c, "")) for c in COLUMNS[table]}
+        if table in WATERMARK:
+            row["_wm"] = row[WATERMARK[table]]
+        out[tuple(row[k] for k in KEYS[table])] = row
+    return out
+
+
+def river_rows(f: Source) -> dict[str, dict]:
+    return {"river_levels": _plain_rows("river_levels", _csv(f))}
+
+
+def _river_part(f: Source) -> dict:
+    return {"until": _until(river_rows(f)["river_levels"])}
+
+
+def _until(rows: dict[tuple, dict]) -> str:
+    return max((r["_wm"] for r in rows.values()), default="")
+
+
+def outlook_rows(f: Source) -> dict[str, dict]:
+    t: dict[str, dict] = {name: {} for name in OUTLOOK}
+    for o in _jsonl(f):
+        for d in o.get("days") or []:
+            row = {"region": o["region"], "issued_at": o["issued_at"], "day_index": str(d["day_index"]),
+                   "day_name": d.get("name") or "", "tmin": _s(d.get("tmin")), "tmax": _s(d.get("tmax")),
+                   "wind": d.get("wind") or "", "direction": d.get("direction") or "", "coastal": d.get("coastal") or ""}
+            t["regional_outlook"][(row["region"], row["issued_at"], row["day_index"])] = row
+        names = [d.get("name") or "" for d in o.get("days") or []]
+        for p in (o.get("provinces") or {}).values():
+            code = outlook_place(p.get("name") or "")
+            if not code:
+                continue   # 当たらない名前は送らない(docs/sources/pagasa-regional.md に一覧)
+            for i, d in enumerate(p.get("days") or []):
+                v = dict(zip(PROVINCE_DAY, d))
+                row = {"province_code": code, "issued_at": o["issued_at"], "day_index": str(i),
+                       "day_name": names[i] if i < len(names) else "", "tmin": _s(v.get("tmin")), "tmax": _s(v.get("tmax")),
+                       "wind": v.get("wind") or "", "direction": v.get("direction") or "", "coastal": v.get("coastal") or ""}
+                t["province_outlook"][(code, o["issued_at"], str(i))] = row
+    return t
+
+
+def _outlook_part(f: Source) -> dict:
+    return {table: {"|".join(k): _hash(r) for k, r in rows.items()} for table, rows in outlook_rows(f).items()}
+
+
+def advisory_rows(f: Source) -> dict[str, dict]:
+    t: dict[str, dict] = {name: {} for name in ADVISORY}
+    for a in _jsonl(f):
+        exp = _expires(a.get("issued_at", ""), a["text"])
+        seen = a.get("first_seen_utc", "")
+        t["advisories"][(a["id"],)] = {
+            "_wm": seen,
+            "id": a["id"], "region": a["region"], "kind": a["kind"], "title": a.get("title", ""),
+            "number": a.get("number", ""), "issued_at": a.get("issued_at", ""), "expires_at": exp,
+            "text": a["text"], "first_seen": a.get("first_seen_utc", ""),
+        }
+        codes = city_codes(extract(a["text"]))
+        for code, status in codes.items():
+            t["advisory_cities"][(code, a["id"])] = {"_wm": seen, "advisory_id": a["id"], "city_code": code, "status": status, "expires_at": exp}
+        t["advisory_summary"][(a["id"],)] = advisory_summary(t["advisories"][(a["id"],)], codes, seen)
+    return t
+
+
+def _advisory_part(f: Source) -> dict:
+    """本文の名寄せはしない(送信位置より古いファイルかどうかだけ分かればよい)。"""
+    rows = _jsonl(f)
+    return {"until": max((a.get("first_seen_utc", "") for a in rows), default=""), "ids": sorted({a["id"] for a in rows})}
+
+
+def quake_rows(records: list[dict]) -> list[dict]:
+    out = []
+    for r in records:
+        p = resolve(r["location"])
+        row = {
+            "event_id": r["event_id"], "occurred_at": r["datetime_pht"], "lat": r["lat"], "lon": r["lon"],
+            "depth_km": r["depth_km"], "mag": r["mag"], "location": r["location"],
+            "city_code": p.city.code if p.city else "", "province_code": p.province.code if p.province else "",
+            "distance_km": "" if p.distance_km is None else str(p.distance_km), "bearing": p.bearing,
+        }
+        row["row_hash"] = _hash(row)
+        out.append(row)
+    return out
+
+
+def _quake_dict(f: Source) -> dict[tuple, dict]:
+    return {(r["event_id"],): r for r in quake_rows(_csv(f))}
+
+
+def _quake_part(f: Source) -> dict:
+    """1 か月ぶんの要約。行そのものは持たない(要るときに元のファイルから作り直す)。"""
+    raw = quake_rows(_csv(f))
+    rows = {r["event_id"]: r for r in raw}
+    month = f.stem
+    return {
+        # 全部の行がこの月の物で、event_id も月で始まる = ほかの月のファイルと鍵が重ならない
+        "own": all(r["occurred_at"][:7] == month and r["event_id"].startswith(month.replace("-", "")) for r in raw),
+        "digest": _month_digest(rows.values()), "stats": _stats(raw), "tally": _tally(rows.values()),
+        "points": rates.points(rows.values()), "big": _big(rows.values()),
+    }
+
+
+def quake_tables(data: Path, t: dict, cache: Cache | None) -> None:
+    """data/earthquakes → earthquakes と、そこから作る集計の表。"""
+    files = sources(data / "earthquakes", "*.csv")
+    if cache:
+        parts = [(f, p) for f in files if (p := cache.part("earthquakes", f, _quake_part))["tally"]["newest"] or not p["own"]]
+        if parts and all(p["own"] for _, p in parts):
+            t["earthquakes"] = eq = EqMonths(parts)
+            ps = [p for _, p in parts]
+            stats, big = _merge_stats([p["stats"] for p in ps]), [r for p in ps for r in p["big"]]
+            points = [tuple(x) for p in ps for x in p["points"]]
+            city_rates = cache.value("rates", points, lambda: rates.from_points(points))
+            since = _quake_summary(t, [p["tally"] for p in ps], eq.after)
+            _quake_small(t, stats, city_rates, big, since)
+            return
+    raw = [r for f in files for r in quake_rows(_csv(f))]
+    t["earthquakes"] = {(r["event_id"],): r for r in raw}
+    rows = t["earthquakes"].values()
+    _quake_small(t, _stats(raw), rates.city_rates(rows), _big(rows), quake_aggregates(t))
+
+
+def _quake_small(t: dict, stats: dict[str, list], city_rates: list[dict], big: list[dict], since: str) -> None:
+    for code, s in stats.items():
+        t["city_quake_stats"][(code,)] = dict(zip(COLUMNS["city_quake_stats"], [code, *map(str, s)]))
+    for r in city_rates:
+        t["city_quake_rates"][(r["city_code"],)] = r
+    for r in big:
+        t["big_quakes"][(r["event_id"],)] = r
+    t["_months_since"] = since
+
+
+def _big(rows) -> list[dict]:
+    return [{c: r[c] for c in COLUMNS["big_quakes"]} for r in rows if float(r["mag"] or 0) >= rates.BIG_MAG]
+
+
+def _stats(rows: list[dict]) -> dict[str, list]:
+    """市町 → [total, m4_plus, max_mag, max_mag_at, first_at, last_at]。同じ大きさなら先に出た方の時刻。"""
+    one = []
+    for r in rows:
+        if r["city_code"]:
+            mag, at = float(r["mag"] or 0), r["occurred_at"]
+            one.append({r["city_code"]: [1, int(mag >= 4), mag, at, at, at]})
+    return _merge_stats(one)
+
+
+def _merge_stats(parts: list[dict[str, list]]) -> dict[str, list]:
+    out: dict[str, list] = {}
+    for part in parts:
+        for code, (n, n4, mag, mag_at, first, last) in part.items():
+            s = out.setdefault(code, [0, 0, 0.0, "", "9", ""])
+            s[0] += n
+            s[1] += n4
+            if mag > s[2]:
+                s[2], s[3] = mag, mag_at
+            s[4], s[5] = min(s[4], first), max(s[5], last)
+    return out
+
+
+# ---- キャッシュを使うときの表。plan() が要る行だけを元のファイルから作る ----
+
+class _Parts:
+    def __init__(self, table: str, parts: list[tuple[Source, dict]], load):
+        self.table, self.parts, self._load = table, parts, load
+
+    def rows(self, f: Source) -> dict[tuple, dict]:
+        return f.memo(self._load)[self.table]
+
+
+class Appended(_Parts):
+    """追記だけの表。送信位置より新しい行があるファイルだけ読む。"""
+
+    def after(self, wm: str) -> list[dict]:
+        out: dict[tuple, dict] = {}
+        for f, p in self.parts:   # 同じ鍵が 2 つのファイルにあれば、送るのは 1 行で後の勝ち(全部読むときと同じ)
+            if p["until"] > wm:
+                out.update({k: r for k, r in self.rows(f).items() if r["_wm"] > wm})
+        return list(out.values())
+
+
+class Hashed(_Parts):
+    """行ごとのハッシュで比べる表。変わった行があるファイルだけ読む。"""
+
+    def hashes(self) -> dict[str, str]:
+        out: dict[str, str] = {}
+        for _, p in self.parts:
+            out.update(p[self.table])
+        return out
+
+    def pick(self, keys: list[str]) -> list[dict]:
+        want, found = set(keys), {}
+        for f, p in self.parts:   # 同じ鍵が 2 つのファイルにあれば後の勝ち(全部読むときと同じ)
+            if not want.isdisjoint(p[self.table]):
+                found.update({j: r for k, r in self.rows(f).items() if (j := "|".join(k)) in want})
+        return [found[k] for k in keys]
+
+
+class EqMonths:
+    """地震。1 ファイル = 1 か月と確かめた後にだけ使う。"""
+
+    def __init__(self, parts: list[tuple[Source, dict]]):
+        self._parts = parts
+
+    def months(self) -> dict[str, tuple]:
+        return {f.stem: (p["digest"], lambda f=f: {eid: r for (eid,), r in f.memo(_quake_dict).items()}) for f, p in self._parts}
+
+    def after(self, since: str) -> list[dict]:
+        return [r for f, p in self._parts if p["tally"]["newest"] > since for r in f.memo(_quake_dict).values() if r["occurred_at"] > since]
 
 
 def hazard_table(data: Path, t: dict) -> None:
@@ -345,6 +533,42 @@ def _month_add(month: str, k: int) -> str:
     return f"{i // 12:04d}-{i % 12 + 1:02d}"
 
 
+def _tally(rows) -> dict:
+    """地震の行 → 足し合わせられる件数(市町 × 年・市町 × 月・マグニチュード帯・日)。"""
+    years: dict[str, list[int]] = {}
+    months: dict[str, int] = {}
+    bands: dict[str, list[int]] = {}
+    days: dict[str, list[int]] = {}
+    newest = ""
+    for r in rows:
+        mag = float(r["mag"] or 0)
+        at = r["occurred_at"]
+        newest = max(newest, at)
+        dd = days.setdefault(at[:10], [0, 0])
+        dd[0] += 1
+        dd[1] += mag >= 4
+        code = r["city_code"]
+        if not code:
+            continue
+        y = years.setdefault(f"{code}|{at[:4]}", [0, 0])
+        y[0] += 1
+        y[1] += mag >= 4
+        month = f"{code}|{at[:7]}"
+        months[month] = months.get(month, 0) + 1
+        bands.setdefault(code, [0, 0, 0, 0])[0 if mag < 3 else 1 if mag < 4 else 2 if mag < 5 else 3] += 1
+    return {"newest": newest, "years": years, "months": months, "bands": bands, "days": days}
+
+
+def _add(parts: list[dict[str, list[int]]]) -> dict[str, list[int]]:
+    """鍵ごとに足す。鍵の順は最初に出た順(= 送る行の順)。"""
+    out: dict[str, list[int]] = {}
+    for part in parts:
+        for k, v in part.items():
+            o = out.get(k)
+            out[k] = list(v) if o is None else [a + b for a, b in zip(o, v)]
+    return out
+
+
 def quake_aggregates(t: dict) -> str:
     """地震の表から、市町ページと全国の欄が読む小さな集計を作る。city_quake_months の下限の月を返す。
 
@@ -356,39 +580,34 @@ def quake_aggregates(t: dict) -> str:
     rows = list(t["earthquakes"].values())
     if not rows:
         return ""
-    newest = max(r["occurred_at"] for r in rows)
+    return _quake_summary(t, [_tally(rows)], lambda since: [r for r in rows if r["occurred_at"] > since])
+
+
+def _quake_summary(t: dict, tallies: list[dict], after) -> str:
+    """件数(全部で 1 つ、または月ごと)を足して集計の表にする。after(時刻) はそれより新しい行を返す。"""
+    newest = max(p["newest"] for p in tallies)
     since_30d = (datetime.fromisoformat(newest) - timedelta(days=BANDS_DAYS)).isoformat()
     months_since = _month_add(newest[:7], -(MONTHS_KEPT - 1))
-    years: dict[tuple, list[int]] = {}
-    months: dict[tuple, int] = {}
-    bands: dict[str, dict] = {}
-    days: dict[str, list[int]] = {}
-    for r in rows:
-        mag = float(r["mag"] or 0)
-        at = r["occurred_at"]
-        dd = days.setdefault(at[:10], [0, 0])
-        dd[0] += 1
-        dd[1] += mag >= 4
-        code = r["city_code"]
-        if not code:
-            continue
-        y = years.setdefault((code, at[:4]), [0, 0])
-        y[0] += 1
-        y[1] += mag >= 4
-        if at[:7] >= months_since:
-            months[(code, at[:7])] = months.get((code, at[:7]), 0) + 1
-        b = bands.setdefault(code, {"city_code": code, "lt3": 0, "m3": 0, "m4": 0, "m5": 0, "latest_30d": 0, "latest_30d_max": None})
-        b["lt3" if mag < 3 else "m3" if mag < 4 else "m4" if mag < 5 else "m5"] += 1
-        if at > since_30d:
-            b["latest_30d"] += 1
-            b["latest_30d_max"] = mag if b["latest_30d_max"] is None else max(b["latest_30d_max"], mag)
-    for (code, year), (n, n4) in years.items():
+    for k, (n, n4) in _add([p["years"] for p in tallies]).items():
+        code, year = k.split("|")
         t["city_quake_years"][(code, year)] = {"city_code": code, "year": year, "n": str(n), "n_m4": str(n4)}
-    for (code, month), n in months.items():
+    months: dict[str, int] = {}
+    for p in tallies:
+        for k, n in p["months"].items():
+            if k.split("|")[1] >= months_since:
+                months[k] = months.get(k, 0) + n
+    for k, n in months.items():
+        code, month = k.split("|")
         t["city_quake_months"][(code, month)] = {"city_code": code, "month": month, "n": str(n)}
-    for code, b in bands.items():
+    latest: dict[str, list[float]] = {}
+    for r in after(since_30d):
+        latest.setdefault(r["city_code"], []).append(float(r["mag"] or 0))
+    for code, (lt3, m3, m4, m5) in _add([p["bands"] for p in tallies]).items():
+        mags = latest.get(code, [])
+        b = {"city_code": code, "lt3": lt3, "m3": m3, "m4": m4, "m5": m5, "latest_30d": len(mags), "latest_30d_max": max(mags, default=None)}
         t["city_quake_bands"][(code,)] = {k: _s(v) for k, v in b.items()}
     # 全国の日ごとの件数は、記録の最初の日から最後の日まで **0 件の日も含めて** 1 日 1 行(日の範囲で引いて穴が無いように)。
+    days = _add([p["days"] for p in tallies])
     day, last = datetime.fromisoformat(min(days) + "T00:00:00"), max(days)
     while (key := day.strftime("%Y-%m-%d")) <= last:
         n, n4 = days.get(key, [0, 0])
@@ -397,8 +616,15 @@ def quake_aggregates(t: dict) -> str:
     return months_since
 
 
+_encode = json.JSONEncoder(sort_keys=True, ensure_ascii=False).encode   # json.dumps は呼ぶたびに Encoder を作り直す
+
+
 def _hash(row: dict) -> str:
-    return hashlib.sha256(json.dumps(row, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+    return hashlib.sha256(_encode(row).encode()).hexdigest()[:16]
+
+
+def _month_digest(rows) -> str:
+    return hashlib.sha256("".join(sorted(r["row_hash"] for r in rows)).encode()).hexdigest()[:16]
 
 
 def _lit(col: str, v: str) -> str:
@@ -451,7 +677,8 @@ class Unit:
 def _watermark_unit(table: str, tables: dict, manifest: dict) -> Unit:
     """追記だけの表: 送信位置より新しい行だけ。"""
     wm = (manifest.get(table) or {}).get("sent_until", "")
-    fresh = sorted((r for r in (tables.get(table) or {}).values() if r["_wm"] > wm), key=lambda r: r["_wm"])
+    rows = tables.get(table) or {}
+    fresh = sorted(rows.after(wm) if isinstance(rows, Appended) else (r for r in rows.values() if r["_wm"] > wm), key=lambda r: r["_wm"])
     statements: list[str] = []
     _emit(table, fresh, statements)
     until = max([wm] + [r["_wm"] for r in fresh])
@@ -479,8 +706,12 @@ def _rowhash_unit(table: str, tables: dict, manifest: dict) -> Unit:
     """
     old = manifest.get(table) or {}
     rows = tables.get(table) or {}   # 古いテストの fixture など、表が無い入力も通す
-    now = {"|".join(k): _hash(r) for k, r in rows.items()}
-    pick = [rows[k] for k in rows if old.get("|".join(k)) != now["|".join(k)]]
+    if isinstance(rows, Hashed):
+        now = rows.hashes()
+        pick = rows.pick([k for k, h in now.items() if old.get(k) != h])
+    else:
+        now = {"|".join(k): _hash(r) for k, r in rows.items()}
+        pick = [rows[k] for k in rows if old.get("|".join(k)) != now["|".join(k)]]
     statements: list[str] = []
     since = ""
     if table == "city_quake_months" and (since := tables.get("_months_since") or ""):
@@ -499,6 +730,16 @@ def _rowhash_unit(table: str, tables: dict, manifest: dict) -> Unit:
     return Unit(table, table, statements, len(pick) + len(gone), patch)
 
 
+def _by_month(eq) -> dict[str, tuple]:
+    """月 → (要約, 行を返す関数)。"""
+    if isinstance(eq, EqMonths):
+        return eq.months()
+    out: dict[str, dict[str, dict]] = {}
+    for (eid,), r in eq.items():
+        out.setdefault(r["occurred_at"][:7], {})[eid] = r
+    return {month: (_month_digest(rows.values()), lambda rows=rows: rows) for month, rows in out.items()}
+
+
 def _eq_units(tables: dict, manifest: dict, max_rows: int | None) -> list[Unit]:
     """地震: 月ごとに 1 単位。直近の月が先、過去分は **新しい月から**。
 
@@ -508,9 +749,7 @@ def _eq_units(tables: dict, manifest: dict, max_rows: int | None) -> list[Unit]:
     old = manifest.get("earthquakes") or {}
     old_months = old.get("months") or {}
     old_rows_all = old.get("rows") or {}
-    by_month: dict[str, dict[str, dict]] = {}
-    for (eid,), r in tables["earthquakes"].items():
-        by_month.setdefault(r["occurred_at"][:7], {})[eid] = r
+    by_month = _by_month(tables["earthquakes"])
     months = sorted(by_month, reverse=True)
     recent = set(months[:RECENT_MONTHS])
 
@@ -519,8 +758,8 @@ def _eq_units(tables: dict, manifest: dict, max_rows: int | None) -> list[Unit]:
     budget = max_rows if max_rows is not None else 10 ** 9
     stopped = took = False   # 過去分の上限に当たったら、そこから古い月は次の回に回す
     for month in months:
-        rows = by_month[month]
-        digest = hashlib.sha256("".join(sorted(r["row_hash"] for r in rows.values())).encode()).hexdigest()[:16]
+        digest, load = by_month[month]
+        rows = load() if month in recent or old_months.get(month) != digest else {}   # 変わっていない過去の月は読まない
         old_rows = old_rows_all.get(month)
         statements: list[str] = []
         pick: list[dict] = []
@@ -677,7 +916,7 @@ def main() -> None:
     args = ap.parse_args()
     mpath = Path(args.manifest)
     manifest = json.loads(mpath.read_text()) if mpath.exists() else {}
-    statements, new_manifest, counts = diff(build(Path(args.data), Path(args.state)), manifest, args.max_rows)
+    statements, new_manifest, counts = diff(build(Path(args.data), Path(args.state), from_env()), manifest, args.max_rows)
     sql = "\n".join(statements)
     print(sql) if args.out == "-" else Path(args.out).write_text(sql + "\n")
     mpath.parent.mkdir(parents=True, exist_ok=True)
