@@ -63,6 +63,7 @@ class NormalTest(Case):
         env.write_text("CLOUDFLARE_API_TOKEN=dummy\n")
         self.ran(0, self.lab.cycle(PH_HAZARDS_D1_ENV=str(env)))
         self.assertEqual(json.loads(self.lab.show("state/d1-manifest.json")), {"n": 1})
+        self.assertRegex(self.lab.log(), rf"cache \S*/{self.lab.mac.name}/logs/export-cache\n")   # 一時の作業ツリーの外 = 次の回も使える
         self.lab.later(15)
         self.ran(0, self.lab.cycle(PH_HAZARDS_D1_ENV=str(env), D1_STUB_EXIT="1"))  # 途中で失敗しても、送れた分は進める
         self.assertEqual(json.loads(self.lab.show("state/d1-manifest.json")), {"n": 2})

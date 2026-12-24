@@ -21,6 +21,7 @@
 
 環境変数: CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID / D1_DATABASE_ID
           D1_DAILY_BUDGET / D1_FRESH_RESERVE / D1_EQ_ROWS_PER_RUN
+          PH_HAZARDS_EXPORT_CACHE(書き出しの要約の置き場。無ければ毎回全部読む。db/cache.py)
           D1_UNIT_STATUS=off で地区別の記録だけ送るのを止める(ほかの表には影響しない。docs/ops.md §12)
 """
 from __future__ import annotations
@@ -37,6 +38,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from collector.fetch import Stopped, guard
+from .cache import from_env
 from .export import build, plan
 
 DEFAULT_BUDGET = 60_000   # 1 日に書いてよい rows_written。無料枠 10 万をもう 1 つのアプリと分ける
@@ -263,7 +265,7 @@ def main(argv=None) -> int:
 
     mpath, upath = Path(args.manifest), Path(args.usage)
     manifest = json.loads(mpath.read_text()) if mpath.exists() else {}
-    units = plan(build(Path(args.data), Path(args.state)), manifest, args.eq_rows,
+    units = plan(build(Path(args.data), Path(args.state), from_env()), manifest, args.eq_rows,
                  unit_status=os.environ.get("D1_UNIT_STATUS", "").strip().lower() not in OFF)
 
     if args.dry_run:

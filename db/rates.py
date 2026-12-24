@@ -23,8 +23,8 @@ MIN_MAG = 3.0
 KY = 110.57
 
 
-def city_rates(events, today: date | None = None) -> list[dict]:
-    """events: earthquakes の行(occurred_at, lat, lon, mag)。全市町(SubMun を除く)の 1 行ずつを返す。"""
+def points(events) -> list[tuple]:
+    """数える対象の地震だけを (lat, lon, mag, occurred_at) にする。"""
     pts = []
     for e in events:
         try:
@@ -34,9 +34,18 @@ def city_rates(events, today: date | None = None) -> list[dict]:
         if e["occurred_at"] < SINCE or mag < MIN_MAG:
             continue
         pts.append((lat, lon, mag, e["occurred_at"]))
+    return pts
+
+
+def city_rates(events, today: date | None = None) -> list[dict]:
+    """events: earthquakes の行(occurred_at, lat, lon, mag)。全市町(SubMun を除く)の 1 行ずつを返す。"""
+    return from_points(points(events), today)
+
+
+def from_points(pts: list[tuple], today: date | None = None) -> list[dict]:
     if not pts:
         return []
-    pts.sort()
+    pts = sorted(pts)
     lats = [p[0] for p in pts]
     until = max(p[3] for p in pts)[:10]
     if today:
