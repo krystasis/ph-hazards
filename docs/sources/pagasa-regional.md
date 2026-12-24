@@ -39,8 +39,9 @@
 
 - 取得元全体の `last_ok` は、1 回の中で 5 地区とも `issued` か `explicit_empty` だったときだけ進む。週間予報の失敗では止めない。
 - `unparseable` でも読めた発表は `data/advisories` に残す(途中で切れた欄の分だけは残さない。切れた本文が別の発表に見えるため)。
-- **未確認**: 雷雨の発表が無い日に、雷雨の欄が「なし」の文を出すのか、空なのか。空なら毎回 `unparseable` になって `last_ok` が止まる。
-  そのときは `state/pagasa-regional.json` の `note` に「thunderstorms: 欄が空」と出るので、実物を切り抜いて `tests/fixtures/` に足し、判定を直す。
+- **確認済み(2026-12-24、ブラウザで 5 地区のページのソースを見た)**: 雷雨の発表が無い地区(その時は ncrprsd と nlprsd)の雷雨の欄は
+  `<div>As of today, there is no Thunderstorm Advisory Issued.</div>` の 1 文で、空ではない。大雨の欄は従来どおり
+  "As of today, there is no Heavy Rainfall Warning Issued."。テストの「なし」の文はこの実物と同じ。
 - 出典の URL は地区から決まる(`BASE` + 地区)。データの行には持たせていない。
 - 訂正(同じ番号の出し直し)は本文が違うので別の id になる。`active_ids` から古い id が消え、本体の行は残る。
 

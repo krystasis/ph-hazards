@@ -3,9 +3,11 @@
     python3 -m collector.verify                 # 変更を HEAD と比べる。だめな物があれば 1
     python3 -m collector.verify --base origin/main
     python3 -m collector.verify --revert        # だめな取得元のファイルだけ元に戻す(戻したら 1 のまま)
+    python3 -m collector.verify --revert-all    # 収集器の外のファイルも戻す・消す(使い捨ての作業ツリー専用。予備と Actions が使う)
 
 1 つの取得元の壊れた出力で、ほかの取得元の分まで捨てない。戻すときは取得元ごと(データと state を一緒に)戻し、
 取りに行った時刻と拒否の記録だけを手元の台帳から state に写す。
+収集器の外のファイル(編集中のコードなど)は、--revert では報告だけして触らない。
 
 見ること: 変更が収集器の書く場所(data/ と state/)に限られる / 消えたファイルが無い / state の JSON が読め、
 クールダウンが短くなっていない / 地区別の記録(units)が辻褄の合う形で、指している発表が data/ に実在する / CSV のヘッダと列数が合い、行が急に減っていない / JSONL は追記だけで、足した行が読める。
@@ -163,12 +165,15 @@ def problems(base: str = "HEAD") -> dict[str, str]:
     return out
 
 
-def revert(base: str, bad: dict[str, str]) -> list[str]:
-    """だめなファイルと、同じ取得元が書いたほかのファイルを base に戻す。戻した取得元を返す。"""
+def revert(base: str, bad: dict[str, str], outside: bool = False) -> list[str]:
+    """だめなファイルと、同じ取得元が書いたほかのファイルを base に戻す。戻した取得元を返す。
+
+    収集器の外のファイルは人の物かもしれないので触らない。outside=True(使い捨ての作業ツリー)のときだけ一緒に戻す。
+    """
     keys = {owner(p) for p in bad} - {None}
     paths, added = changed(base)
     for path in paths:
-        if path not in bad and owner(path) not in keys:
+        if owner(path) not in keys and not (outside and path in bad):
             continue
         if path in added:
             subprocess.run(["git", "rm", "-q", "--cached", "--ignore-unmatch", "--", path], cwd=ROOT, check=True)
@@ -182,13 +187,18 @@ def revert(base: str, bad: dict[str, str]) -> list[str]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="HEAD")
-    ap.add_argument("--revert", action="store_true")
+    how = ap.add_mutually_exclusive_group()
+    how.add_argument("--revert", action="store_true")
+    how.add_argument("--revert-all", action="store_true")
     args = ap.parse_args()
     bad = problems(args.base)
     for path, why in bad.items():
         print(f"検証 NG: {path} — {why}")
-    if bad and args.revert:
-        print("元に戻した取得元:", "・".join(revert(args.base, bad)) or "なし(収集器の外のファイルだけ)")
+    if bad and (args.revert or args.revert_all):
+        print("元に戻した取得元:", "・".join(revert(args.base, bad, outside=args.revert_all)) or "なし(収集器の外のファイルだけ)")
+        left = [] if args.revert_all else [p for p in bad if not owner(p)]
+        if left:
+            print("触っていない(収集器の外のファイル):", "・".join(left))
     return 1 if bad else 0
 
 
