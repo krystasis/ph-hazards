@@ -46,5 +46,84 @@
     "written_as": "Fuga Is.",
     "is_in": "Aparri",
     "note": "Fuga Island is part of Aparri, not Calayan"
+  },
+  {
+    "province": "Lanao del Sur",
+    "written_as": "Bumbaran",
+    "is_in": "Amai Manabilang",
+    "used_for": "advisories",
+    "note": "former name of the municipality"
+  },
+  {
+    "province": "Davao del Norte",
+    "written_as": "CityOfSamal",
+    "is_in": "Island Garden City of Samal",
+    "used_for": "advisories",
+    "note": "short form"
+  },
+  {
+    "province": "Surigao del Norte",
+    "written_as": "SiargaoIsland",
+    "is_in": [
+      "Burgos",
+      "Dapa",
+      "Del Carmen",
+      "General Luna",
+      "Pilar",
+      "San Benito",
+      "San Isidro",
+      "Santa Monica"
+    ],
+    "used_for": "advisories",
+    "note": "the eight municipalities on the island. PAGASA lists Socorro (Bucas Grande) separately and never names these eight one by one"
+  },
+  {
+    "province": "Palawan",
+    "written_as": "Rizal",
+    "is_in": "Dr. Jose P. Rizal",
+    "used_for": "advisories",
+    "note": "short form of the PSGC name"
+  },
+  {
+    "province": "Misamis Occidental",
+    "written_as": "OzamisCity",
+    "is_in": "City of Ozamiz",
+    "used_for": "advisories",
+    "note": "spelling"
+  },
+  {
+    "province": "Basilan",
+    "written_as": "CityOfIsabela",
+    "is_in": "0990101000",
+    "used_for": "advisories",
+    "note": "City of Isabela is on Basilan but belongs to Region IX, outside the province in PSGC; not Isabela in Negros Occidental"
+  },
+  {
+    "province": "Sulu",
+    "written_as": "Banguingui",
+    "is_in": "Tongkil",
+    "used_for": "advisories",
+    "note": "current name of the municipality; PSGC data here has the former name"
+  },
+  {
+    "province": "Bulacan",
+    "written_as": "Bulakan",
+    "is_in": "Bulacan",
+    "used_for": "advisories",
+    "note": "the municipality, spelled with k"
+  },
+  {
+    "province": "Bulacan",
+    "written_as": "Baliuag",
+    "is_in": "City of Baliwag",
+    "used_for": "advisories",
+    "note": "former spelling"
+  },
+  {
+    "province": "Nueva Ecija",
+    "written_as": "Munoz",
+    "is_in": "Science City of Muñoz",
+    "used_for": "advisories",
+    "note": "short form"
   }
 ]

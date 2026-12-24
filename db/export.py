@@ -20,7 +20,7 @@ import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from places.advisory_places import city_codes, extract
+from places.advisory_places import LEVELS, city_codes, details, extract
 from collector.pagasa_regional import KEY as REGIONAL, PRODUCTS, PROVINCE_DAY, REGIONS
 from collector.pagasa_tcb import clean_text as clean_tcb
 from collector.tcb_parse import parse as parse_tcb
@@ -48,6 +48,7 @@ COLUMNS = {
     "advisory_cities": ["advisory_id", "city_code", "status", "expires_at"],
     "advisory_summary": ["advisory_id", "region", "kind", "status", "issued_at", "expires_at", "n_towns", "towns_json",
                          "provinces_json"],
+    "advisory_details": ["advisory_id", "likelihood", "level", "rain", "whole_json", "levels_json", "rains_json", "rain_words_json"],
     "dam_levels": ["dam", "obs_date", "obs_time", "rwl_m", "dev_24h_m", "nhwl_m", "dev_nhwl_m", "rule_curve_m",
                    "dev_rule_curve_m", "gates", "gate_opening_m", "inflow_cms", "outflow_cms"],
     "flood_watch": ["date_pht", "sub_basin", "status"],
@@ -64,7 +65,7 @@ COLUMNS = {
 }
 KEYS = {
     "earthquakes": ["event_id"], "city_quake_stats": ["city_code"], "city_quake_rates": ["city_code"], "big_quakes": ["event_id"], "advisories": ["id"],
-    "advisory_cities": ["city_code", "advisory_id"], "advisory_summary": ["advisory_id"], "dam_levels": ["dam", "obs_date"],
+    "advisory_cities": ["city_code", "advisory_id"], "advisory_summary": ["advisory_id"], "advisory_details": ["advisory_id"], "dam_levels": ["dam", "obs_date"],
     "flood_watch": ["sub_basin", "date_pht"], "river_levels": ["station_code", "time_pht"],
     "volcano_alert": ["volcano", "date_pht"], "cyclone_bulletins": ["sha"], "source_status": ["source"],
     "source_unit_status": ["source", "unit", "product"],
@@ -79,16 +80,16 @@ NUMERIC = {"lat", "lon", "depth_km", "mag", "distance_km", "total", "m4_plus", "
            "nhwl_m", "dev_nhwl_m", "rule_curve_m", "dev_rule_curve_m", "wl_m", "alert_m", "alarm_m", "critical_m",
            "alert_level", "year", "n", "lt3", "m3", "m4", "m5", "latest_30d", "latest_30d_max", "day_index", "tmin", "tmax",
            "center_lat", "center_lon", "max_wind_kmh", "gust_kmh", "signal", "n_towns", "item_count",
-           "blocks", "blocks_read", "unplaced"}
+           "blocks", "blocks_read", "unplaced", "rain"}
 
 # 追記しかされない表は、行ごとのハッシュを持たずに「どこまで送ったか」だけ覚える(manifest を小さく保つ)。
 WATERMARK = {"river_levels": "time_pht", "cyclone_bulletins": "fetched_utc", "advisories": None, "advisory_cities": None,
-             "advisory_summary": None}
+             "advisory_summary": None, "advisory_details": None}
 # 取得元 → その取得元が書く表。**送る順**でもある。取得元の時刻(source_status)は、ここに並ぶ表が全部送れた後にだけ進める。
 # 地震の本体(earthquakes)は直近の月だけを数え、過去分の積み残しは含めない(含めると時刻が永久に進まない)。
 # 取得元・表を足したらここにも足す(tests/test_unit_status.py が漏れを見つける)。
 SOURCE_TABLES = {
-    REGIONAL: ("advisories", "advisory_cities", "advisory_summary", "regional_outlook", "province_outlook"),
+    REGIONAL: ("advisories", "advisory_cities", "advisory_summary", "advisory_details", "regional_outlook", "province_outlook"),
     "pagasa-tcb": ("cyclone_bulletins", "cyclone_advisories", "cyclone_signals", "cyclone_signal_status"),
     "pagasa-ffws": ("river_levels",),
     "pagasa-flood": ("dam_levels", "flood_watch"),
@@ -105,6 +106,9 @@ DELETE_GONE = {"city_quake_years", "city_quake_bands", "city_quake_months", "cyc
 # 送る単位の先頭で自分で作る表。スキーマを手で当てる前でも送信が止まらないように(db/schema.sql と同じ形に保つ。tests/test_tcb.py)。
 SELF_MADE = {"cyclone_signal_status": """CREATE TABLE IF NOT EXISTS cyclone_signal_status (
   sha TEXT PRIMARY KEY, status TEXT NOT NULL, basis TEXT, blocks INTEGER, blocks_read INTEGER, unplaced INTEGER, detail_json TEXT
+) WITHOUT ROWID;""", "advisory_details": """CREATE TABLE IF NOT EXISTS advisory_details (
+  advisory_id TEXT PRIMARY KEY, likelihood TEXT, level TEXT, rain INTEGER,
+  whole_json TEXT NOT NULL, levels_json TEXT NOT NULL, rains_json TEXT NOT NULL, rain_words_json TEXT NOT NULL
 ) WITHOUT ROWID;"""}
 MONTHS_KEPT = 24   # city_quake_months は最新の地震の月から数えて 24 か月ぶんだけ持つ
 BANDS_DAYS = 30    # city_quake_bands.latest_30d の窓
@@ -225,7 +229,7 @@ def build(data: Path, state: Path | None = None, cache: Cache | None = None) -> 
 # ---- ファイル 1 つ → 行。build() の全件計算と、キャッシュを使うときの「要るファイルだけ」の両方がこれを使う ----
 
 OUTLOOK = ("regional_outlook", "province_outlook")
-ADVISORY = ("advisories", "advisory_cities", "advisory_summary")
+ADVISORY = ("advisories", "advisory_cities", "advisory_summary", "advisory_details")
 
 
 def _load_all(t: dict, tables: tuple[str, ...], files: list[Source], load) -> None:
@@ -295,10 +299,12 @@ def advisory_rows(f: Source) -> dict[str, dict]:
             "number": a.get("number", ""), "issued_at": a.get("issued_at", ""), "expires_at": exp,
             "text": a["text"], "first_seen": a.get("first_seen_utc", ""),
         }
-        codes = city_codes(extract(a["text"]))
+        areas = extract(a["text"])
+        codes = city_codes(areas)
         for code, status in codes.items():
             t["advisory_cities"][(code, a["id"])] = {"_wm": seen, "advisory_id": a["id"], "city_code": code, "status": status, "expires_at": exp}
         t["advisory_summary"][(a["id"],)] = advisory_summary(t["advisories"][(a["id"],)], codes, seen)
+        t["advisory_details"][(a["id"],)] = advisory_details(a["id"], details(areas), seen)
     return t
 
 
@@ -481,6 +487,15 @@ def advisory_summary(adv: dict, codes: dict[str, str], seen: str, gaz=None) -> d
             "issued_at": adv["issued_at"], "expires_at": adv["expires_at"], "n_towns": str(len(codes)),
             "towns_json": json.dumps(towns, separators=(",", ":")),
             "provinces_json": json.dumps(dict(sorted(provinces.items())), separators=(",", ":"))}
+
+
+def advisory_details(advisory_id: str, d: dict, seen: str) -> dict:
+    """places.advisory_places.details() → advisory_details の 1 行。level と rain は町の中で一番重い値(無ければ空)。"""
+    pack = lambda v: json.dumps(v, ensure_ascii=False, separators=(",", ":"))  # noqa: E731
+    return {"_wm": seen, "advisory_id": advisory_id, "likelihood": d["likelihood"],
+            "level": max(d["levels"].values(), key=LEVELS.__getitem__, default=""), "rain": _s(max(d["rains"].values(), default=None)),
+            "whole_json": pack(d["whole"]), "levels_json": pack(d["levels"]), "rains_json": pack(d["rains"]),
+            "rain_words_json": pack(d["rain_words"])}
 
 
 def cyclone_tables(data: Path, t: dict) -> None:
@@ -693,6 +708,8 @@ def _watermark_unit(table: str, tables: dict, manifest: dict) -> Unit:
     fresh = sorted(rows.after(wm) if isinstance(rows, Appended) else (r for r in rows.values() if r["_wm"] > wm), key=lambda r: r["_wm"])
     statements: list[str] = []
     _emit(table, fresh, statements)
+    if statements and table in SELF_MADE:
+        statements.insert(0, SELF_MADE[table])
     until = max([wm] + [r["_wm"] for r in fresh])
 
     def patch(m: dict) -> None:

@@ -65,3 +65,20 @@
   Davao City 1 市なのか周辺を含むのかが取得元から読めないので、当て推量で市に付けていない。増えたらここに足す。
 - 欄が無い・読めないときは記録して続ける(注意報の取得は失敗にしない)。状態の note に「週間予報 n/5」が出る。
 - 2026-09-26 の実測: 5 ページとも 09:00 AM 発表、Saturday〜Wednesday の 5 日。
+
+## 本文の読み方(`places/advisory_places.py`)— 2026-12-25
+2026-09-21〜12-24 の実物 4,189 件で確かめた。本文は書き換えず、読んだ結果だけを D1 の列に出す。
+
+| 題 | 本文 | 出し方 |
+|---|---|---|
+| Thunderstorm Watch | MORE LIKELY(全件) | `advisory_cities.status` = watch、`advisory_details.likelihood` = more |
+| Thunderstorm Information | LESS LIKELY(全件)。**警報ではない** | status は watch のまま(既存の読み手を壊さない)、likelihood = less |
+| Heavy Rainfall Warning | 段階の行(`Orange Warning: …` / `YELLOW WARNING LEVEL: …`)と、別の町を挙げる「Meanwhile, …」の文 | 段階の行の町は status = expected(起きているとは書かれていない)、段階は `levels_json`。「Meanwhile」だけの町に段階は無い |
+| Rainfall Advisory | 強さは light to moderate 〜 moderate to heavy | 町ごとの強さを `rains_json`(番号)、本文の語を `rain_words_json` |
+
+- NCR の雨の発表は「Light to moderate rains **affecting** Quezon(…)」「**expect** light to moderate rains **over** …」と書く(is / are が無い)。
+- 「The above conditions …」は直前の文の強さを引き継ぐ。段階の行の直後など、引き継ぐ文が無ければ空。
+- 「Greater Metro Manila Area(Metro Manila, Bulacan, Rizal, Laguna and Cavite)」は NCR の Watch と Information の全件がこの書き方。
+  括弧の中の州を 1 つずつ全域として読む。括弧の無い GMMA は範囲を決めつけない(外れとして残す)。
+- 取得元のひな形の差し込み漏れ(`{EXPECTED INTENSITY} rains`・`{YELLOW HAZARD}`)がまれにある。地名は読み、強さは空にする。
+- 場所が 1 つも付かないのは、終わりの知らせ(FINAL)と、地名の書かれていない発表だけ。

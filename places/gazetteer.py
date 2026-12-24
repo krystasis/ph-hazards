@@ -91,12 +91,29 @@ class Gazetteer:
             self._in_province.setdefault(c.province_code, []).append(c)
         # 手で足す対応表(バランガイ名や旧称で書かれる物)。"州の鍵|名前の鍵" → 市町コード
         self.aliases: dict[str, str] = {}
+        # "used_for": "advisories" の物。注意報の本文だけに使い、city() には混ぜない(地震の場所の付け方が変わると、
+        # 過去の月を丸ごと D1 へ送り直すことになる)。is_in は町の名前か市町コード、島のように複数の町なら配列。
+        self._advisory: dict[str, list[Place]] = {}
         if ALIASES.exists():
             for entry in json.loads(ALIASES.read_text()):
                 prov = self.province(entry["province"])
+                if entry.get("used_for") == "advisories":
+                    names = entry["is_in"] if isinstance(entry["is_in"], list) else [entry["is_in"]]
+                    self._advisory[f"{key(prov.name)}|{key(entry['written_as'])}"] = [self._named(n, prov) for n in names]
+                    continue
                 towns = [c for c in self.cities_by_key.get(key(entry["is_in"]), []) if prov and c.province_code == prov.code]
                 if towns:
                     self.aliases[f"{key(prov.name)}|{key(entry['written_as'])}"] = towns[0].code
+
+    def _named(self, name: str, prov: Place) -> Place:
+        """対応表の is_in(州の中の町の名前か、市町コード)。当たらなければ対応表の間違いなので、黙って飛ばさず KeyError。"""
+        if name.isdigit():
+            return self.cities[name]
+        return {key(c.name): c for c in self.cities_in_province(prov.code)}[key(name)]
+
+    def advisory_towns(self, name: str, province: Place | None) -> list[Place]:
+        """注意報だけに出る書き方(aliases.json の used_for = advisories)。無ければ空。"""
+        return list(self._advisory.get(f"{key(province.name)}|{key(name)}", [])) if province else []
 
     def province(self, name: str) -> Place | None:
         return self.province_by_key.get(key(name))

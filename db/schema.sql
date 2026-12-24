@@ -39,7 +39,7 @@ CREATE INDEX IF NOT EXISTS adv_expires ON advisories (expires_at);
 CREATE TABLE IF NOT EXISTS advisory_cities (
   advisory_id TEXT NOT NULL,
   city_code   TEXT NOT NULL,
-  status      TEXT NOT NULL,             -- watch / expected / occurring
+  status      TEXT NOT NULL,             -- watch / expected / occurring。「可能性は低い」の発表も watch(advisory_details.likelihood で見分ける)
   expires_at  TEXT,                      -- advisories と同じ値。市町ページが結合なしで「発令中」を引くため
   PRIMARY KEY (city_code, advisory_id)
 ) WITHOUT ROWID;
@@ -184,6 +184,24 @@ CREATE TABLE IF NOT EXISTS advisory_summary (
   provinces_json TEXT NOT NULL
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS advs_expires ON advisory_summary (expires_at);
+
+-- 注意報 1 つ 1 行。本文から読んだ物のうち、advisory_cities / advisory_summary の status(watch / expected / occurring)に
+-- 入らない物(places/advisory_places.py の details)。既存の 2 表の値の意味は変えていない。advisory_id で結ぶ。
+-- **行が無い発表は「まだ読んでいない」**(題と本文で見分ける)。行があって値が空なら「本文に書かれていない」。
+--   likelihood      = more(MORE LIKELY)/ less(LESS LIKELY だけの発表 = 警報ではない。町の行の status は watch のまま)/ NULL
+--   level           = 大雨警報の一番重い段階 yellow / orange / red。段階の行が無ければ NULL
+--   rain            = 町の中で一番強い雨の番号。1 light to moderate / 2 light to moderate + 時々 heavy / 3 moderate + 時々 heavy /
+--                     4 moderate to heavy / 5 heavy / 6 heavy to intense / 7 intense to torrential。書かれていない・知らない言い回しは NULL
+--   whole_json      = 全域で名指しされた州・地域のコードの配列(Metro Manila は 1300000000)。独立市は州の全域に入れていない
+--   levels_json     = {"市町コード": "yellow"}。大雨警報でも、ここに無い町は「Meanwhile, …」の弱い雨の文だけに出た町
+--   rains_json      = {"市町コード": 番号}。その町の status を決めた文の強さ。段階の行だけに出た町は入らない
+--   rain_words_json = {"番号": "本文の語"}
+-- 町 1 つ: json_extract(levels_json, '$."<市町コード>"')。
+-- 追記だけ。この表は、送信の単位が自分で CREATE する(db/export.py の SELF_MADE と同じ形に保つ)。
+CREATE TABLE IF NOT EXISTS advisory_details (
+  advisory_id TEXT PRIMARY KEY, likelihood TEXT, level TEXT, rain INTEGER,
+  whole_json TEXT NOT NULL, levels_json TEXT NOT NULL, rains_json TEXT NOT NULL, rain_words_json TEXT NOT NULL
+) WITHOUT ROWID;
 
 -- 台風公報の構造化(collector/tcb_parse.py、docs/sources/pagasa-tcb.md)。1 公報 1 行。sha は cyclone_bulletins.sha と同じ。
 -- 時刻は +08:00 の ISO。本文に無い値は NULL(作らない)。par_status は inside / exiting / outside / entering / unknown。
