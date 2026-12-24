@@ -9,29 +9,61 @@ import argparse
 import json
 import sys
 import time
+import urllib.error
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
-from . import pagasa_dams, pagasa_ffws, pagasa_regional, pagasa_tcb, phivolcs_eq, phivolcs_volcano, tcb_parse
-from .fetch import Blocked, fetch, in_cooldown, load_state, save_state
+from . import due, ledger, pagasa_dams, pagasa_ffws, pagasa_regional, pagasa_tcb, phivolcs_eq, phivolcs_volcano, tcb_parse
+from .fetch import Blocked, Stopped, fetch, load_state, save_state
 from .store import DATA, append_jsonl, replace_csv, upsert_csv
 
 PHT = timezone(timedelta(hours=8))
 PAUSE_SEC = 2  # 同じホストへ続けて行くときの間隔
 
 
-def _due(state: dict, now: datetime, min_interval_min: int, force: bool) -> bool:
-    last = state.get("last_fetch")
-    return force or not last or now - datetime.fromisoformat(last) >= timedelta(minutes=min_interval_min)
+def _skip(key: str, state: dict, now: datetime, force: bool) -> str | None:
+    """見送るなら理由(cooldown / not due)、取りに行くなら None。判定は collector/due.py(state と手元の台帳の両方を見る)。
+
+    state に地域ごとの記録(units)があれば、1 つでも対象の地域があれば None。
+    """
+    todo = due.plan(key, state, ledger.read(key), now, force)
+    return None if any(d.ok for d in todo) else todo[0].reason
 
 
-def _finish(key: str, state: dict, now: datetime, resp, ok: bool, note: str) -> None:
+FAILURE_FIELDS = ("last_attempt", "fails", "next_ok_at", "last_error")  # 失敗が続いていた間の記録(fetch.py)
+
+
+def _finish(key: str, state: dict, now: datetime, resp, ok: bool, note: str, changed: bool = False) -> None:
+    """応えがあった回の記録。
+
+    last_ok = 最後に**確認**できた時刻(304 も含む)。last_changed = 最後に**内容が変わった**時刻(304 では動かない)。
+    """
     state["last_fetch"] = now.isoformat()
     state["last_status"] = resp.status
     state["last_note"] = note
-    if ok and resp.status == 200:
-        state["etag"], state["last_modified"] = resp.etag, resp.last_modified
+    if ok:
         state["last_ok"] = now.isoformat()
+        if resp.status == 200:
+            state["etag"], state["last_modified"] = resp.etag, resp.last_modified
+        if changed:
+            state["last_changed"] = now.isoformat()
+    for f in FAILURE_FIELDS:
+        state.pop(f, None)
     save_state(key, state)
+
+
+def _unchanged(key: str, state: dict, now: datetime, resp, held: list[Path]) -> tuple[bool, str]:
+    """304。前に確定したデータ(held)が手元にあるときだけ「確認できた」とする。データと発表時刻には触らない。
+
+    検証子を送っていない 304 は、ここに来る前に fetch() が失敗として扱う。
+    """
+    ok = bool(held) and all(p.is_file() and p.stat().st_size for p in held)
+    if not ok:
+        state.pop("etag", None)            # 次の回は無条件で取り直す
+        state.pop("last_modified", None)
+    note = "304 変更なし" if ok else "304 だが、対応するデータが手元に無い(次は全文を取り直す)"
+    _finish(key, state, now, resp, ok, note)
+    return ok, note
 
 
 def save_eq_months(rows: list[dict]) -> tuple[int, bool]:
@@ -46,32 +78,26 @@ def save_eq_months(rows: list[dict]) -> tuple[int, bool]:
 
 def run_eq(now, force) -> tuple[bool, str]:
     key, state = phivolcs_eq.KEY, load_state(phivolcs_eq.KEY)
-    if in_cooldown(state, now):
-        return True, "cooldown"
-    if not _due(state, now, phivolcs_eq.MIN_INTERVAL_MIN, force):
-        return True, "not due"
+    if why := _skip(key, state, now, force):
+        return True, why
     resp = fetch(key, phivolcs_eq.URL, state, now)
     if resp.status == 304:
-        _finish(key, state, now, resp, True, "304")
-        return True, "304 変更なし"
+        return _unchanged(key, state, now, resp, sorted((DATA / "earthquakes").glob("*.csv"))[-1:])
     rows = phivolcs_eq.parse(resp.text)
     changed, ok = save_eq_months(rows)
     ok = ok and len(rows) > 0
     note = f"{len(rows)} 行を解析、{changed} 行を更新" + ("" if ok else "(行数が急減。書かずに止めた)")
-    _finish(key, state, now, resp, ok, note)
+    _finish(key, state, now, resp, ok, note, changed > 0)
     return ok, note
 
 
 def run_dams(now, force) -> tuple[bool, str]:
     key, state = pagasa_dams.KEY, load_state(pagasa_dams.KEY)
-    if in_cooldown(state, now):
-        return True, "cooldown"
-    if not _due(state, now, pagasa_dams.MIN_INTERVAL_MIN, force):
-        return True, "not due"
+    if why := _skip(key, state, now, force):
+        return True, why
     resp = fetch(key, pagasa_dams.URL, state, now)
     if resp.status == 304:
-        _finish(key, state, now, resp, True, "304")
-        return True, "304 変更なし"
+        return _unchanged(key, state, now, resp, sorted((DATA / "dams").glob("*.csv"))[-1:])
     today = now.astimezone(PHT).date()
     dams, watch = pagasa_dams.parse(resp.text, today)
     changed = 0
@@ -81,8 +107,22 @@ def run_dams(now, force) -> tuple[bool, str]:
     changed += upsert_csv(DATA / "flood_watch" / f"{today.year}.csv", pagasa_dams.WATCH_FIELDS, watch, ["date_pht", "sub_basin"], ["date_pht", "sub_basin"])
     ok = len(dams) > 0
     note = f"ダム {len(dams)} 行、流域 {len(watch)} 行を解析、{changed} 行を更新"
-    _finish(key, state, now, resp, ok, note)
+    _finish(key, state, now, resp, ok, note, changed > 0)
     return ok, note
+
+
+def _read_outlook(page: str, region: str, now: datetime) -> tuple[str, int] | None:
+    """週間予報を 1 件残して (発表の id, 新規なら 1) を返す。欄が無い・読めないときは None。"""
+    try:
+        o = pagasa_regional.parse_outlook(page, region)
+        if not o:
+            print(f"[{pagasa_regional.KEY}] {region}: 週間予報の欄が見つからない / 読めない(続ける)")
+            return None
+        o["first_seen_utc"] = now.isoformat()
+        return o["id"], append_jsonl(DATA / "outlook" / f"{o['issued_at'][:7]}.jsonl", [o], "id")
+    except Exception as e:  # noqa: BLE001 — 週間予報は付け足し。ここで落とさない
+        print(f"[{pagasa_regional.KEY}] {region}: 週間予報で失敗 {e!r}(続ける)")
+        return None
 
 
 def save_outlook(page: str, region: str, now: datetime) -> int | None:
@@ -90,49 +130,128 @@ def save_outlook(page: str, region: str, now: datetime) -> int | None:
 
     欄が無い・読めないときは記録だけして続ける。週間予報のせいで注意報の取得を失敗にしない。
     """
-    try:
-        o = pagasa_regional.parse_outlook(page, region)
-        if not o:
-            print(f"[{pagasa_regional.KEY}] {region}: 週間予報の欄が見つからない / 読めない(続ける)")
-            return None
-        o["first_seen_utc"] = now.isoformat()
-        return append_jsonl(DATA / "outlook" / f"{o['issued_at'][:7]}.jsonl", [o], "id")
-    except Exception as e:  # noqa: BLE001 — 週間予報は付け足し。ここで落とさない
-        print(f"[{pagasa_regional.KEY}] {region}: 週間予報で失敗 {e!r}(続ける)")
-        return None
+    got = _read_outlook(page, region, now)
+    return got[1] if got else None
+
+
+def _save_advisories(items: list[dict], now: datetime) -> int:
+    fallback = now.astimezone(PHT).isoformat()
+    for it in items:
+        it["first_seen_utc"] = now.isoformat()
+    fresh = 0
+    for month in sorted({pagasa_regional.month_of(i, fallback) for i in items}):
+        part = [i for i in items if pagasa_regional.month_of(i, fallback) == month]
+        fresh += append_jsonl(DATA / "advisories" / f"{month}.jsonl", part, "id")
+    return fresh
+
+
+def _record(unit: dict, product: str, now: datetime, outcome: str, ids: list[str] = (), note: str = "") -> None:
+    """地区 × 種類の結果を残す(D1 の source_unit_status の元)。
+
+    確認できなかった回は outcome と checked_at だけを変え、ok_at・件数・一覧は最後に確認できた値のまま。
+    取れなかったことを 0 件や解除に変えないため。1 度も確認できていなければ件数は null。
+    """
+    rec = unit.setdefault(product, {"ok_at": "", "item_count": None, "active_ids": None})
+    at = now.isoformat()
+    if outcome in pagasa_regional.CONFIRMED:
+        if rec["active_ids"] != list(ids):
+            rec["changed_at"] = at
+        rec.update(ok_at=at, item_count=len(ids), active_ids=list(ids))
+    rec.update(outcome=outcome, checked_at=at, note=note)
+
+
+def _why(e: Exception) -> str:
+    """公開される記録に残す短い理由(手元のパスなどが混ざらないよう、例外の本文は入れない)。"""
+    return f"HTTP {e.code}" if isinstance(e, urllib.error.HTTPError) else type(e).__name__
 
 
 def run_regional(now, force) -> tuple[bool, str]:
-    key, state = pagasa_regional.KEY, load_state(pagasa_regional.KEY)
-    if in_cooldown(state, now):
-        return True, "cooldown"
-    if not _due(state, now, pagasa_regional.MIN_INTERVAL_MIN, force):
-        return True, "not due"
-    fallback = now.astimezone(PHT).isoformat()
-    total = fresh = pages_ok = 0
-    outlook_ok = outlook_new = 0
-    resp = None
-    for region in pagasa_regional.REGIONS:
-        resp = fetch(key, pagasa_regional.BASE + region, {}, now)  # 動的ページなので条件付き GET は使わない
-        # タブの入れ物(#thunderstorms)が見つからなければレイアウトが変わっている。
-        if 'id="thunderstorms"' in resp.text and 'id="rainfalls"' in resp.text:
-            pages_ok += 1
-        items = pagasa_regional.parse(resp.text, region)
-        for it in items:
-            it["first_seen_utc"] = now.isoformat()
-        total += len(items)
-        for month in sorted({pagasa_regional.month_of(i, fallback) for i in items}):
-            part = [i for i in items if pagasa_regional.month_of(i, fallback) == month]
-            fresh += append_jsonl(DATA / "advisories" / f"{month}.jsonl", part, "id")
-        got = save_outlook(resp.text, region, now)
-        if got is not None:
-            outlook_ok, outlook_new = outlook_ok + 1, outlook_new + got
-        time.sleep(PAUSE_SEC)
-    ok = pages_ok == len(pagasa_regional.REGIONS)
-    note = (f"{pages_ok}/{len(pagasa_regional.REGIONS)} ページ、発令中 {total} 件、新規 {fresh} 件、"
-            f"週間予報 {outlook_ok}/{len(pagasa_regional.REGIONS)}(新規 {outlook_new})")
-    _finish(key, state, now, resp, ok, note)
-    return ok, note
+    """5 地区を独立に取る。1 地区の失敗で残りを止めない。拒否だけは同じホストなので残りにも行かない。"""
+    key, regions = pagasa_regional.KEY, pagasa_regional.REGIONS
+    state = load_state(key)
+    todo = due.plan(key, state, ledger.read(key), now, force)
+    if not any(d.ok for d in todo):
+        return True, todo[0].reason
+    wanted = {d.unit for d in todo if d.ok}
+    # 毎回同じ地区が最後にならないよう、始める地区を回ごとに 1 つずらす。
+    first = regions.index(state["next_unit"]) if state.get("next_unit") in regions else 0
+    state["next_unit"] = regions[(first + 1) % len(regions)]
+    state["units"] = {r: (state.get("units") or {}).get(r) or {} for r in regions}
+    save_state(key, state)     # fetch() の失敗の記録は、保存済みの units に足される
+
+    confirmed, failed, stop, answered = set(), [], None, None
+    total = fresh = outlook_ok = outlook_new = tried = 0
+    for region in regions[first:] + regions[:first]:
+        if None not in wanted and region not in wanted:
+            continue
+        if tried:
+            time.sleep(PAUSE_SEC)
+        resp = None
+        outcome = "unreachable"
+        try:
+            resp = fetch(key, pagasa_regional.BASE + region, {}, now, unit=region)  # 動的ページなので条件付き GET は使わない
+        except Stopped as e:
+            stop = e
+            break
+        except Blocked as e:
+            stop, outcome, note = e, "blocked", "取得元に拒否された"
+        except Exception as e:  # noqa: BLE001 — 通信断など。ほかの地区は続ける
+            note = _why(e)
+            print(f"[{key}] {region}: 取得できない {e!r}(ほかの地区は続ける)")
+        tried += 1
+        state = load_state(key)     # fetch() が失敗・拒否を書き足していることがある
+        unit = state["units"][region]
+        if resp is None:
+            for product in pagasa_regional.PRODUCTS:
+                _record(unit, product, now, outcome, note=note)
+        else:
+            answered = resp
+            for f in FAILURE_FIELDS:
+                unit.pop(f, None)
+            unit.update(last_fetch=now.isoformat(), last_status=resp.status)
+            ids: list[str] = []
+            try:
+                got = pagasa_regional.read(resp.text, region)
+                outcome, note, ids = got.outcome, got.note, [i["id"] for i in got.items]
+                fresh += _save_advisories(got.items, now)
+                total += len(ids)
+            except Exception as e:  # noqa: BLE001 — 解析・保存の失敗。確認できたことにしない
+                outcome, note = "unparseable", _why(e)
+                print(f"[{key}] {region}: 読み取りに失敗 {e!r}(ほかの地区は続ける)")
+            _record(unit, "advisories", now, outcome, ids, note)
+            if outcome in pagasa_regional.CONFIRMED:
+                unit["last_ok"] = now.isoformat()   # collector/due.py が「長く成功していない地区」を見る
+                confirmed.add(region)
+            week = _read_outlook(resp.text, region, now)
+            if week:
+                outlook_ok, outlook_new = outlook_ok + 1, outlook_new + week[1]
+            _record(unit, "outlook", now, *(("issued", [week[0]]) if week else ("unparseable", [], "欄が無いか読めない")))
+        if outcome not in pagasa_regional.CONFIRMED:
+            failed.append(f"{region}({outcome}{': ' + note if note else ''})")
+        save_state(key, state)
+        if stop:
+            break
+
+    if tried:
+        ok = len(confirmed) == len(regions)     # 取得元としての確認は、この回に 5 地区とも確認できたときだけ
+        note = (f"{len(confirmed)}/{len(regions)} ページ、発令中 {total} 件、新規 {fresh} 件、"
+                f"週間予報 {outlook_ok}/{len(regions)}(新規 {outlook_new})")
+        if failed:
+            note += "、確認できず: " + "・".join(failed)
+        state = load_state(key)
+        state.update(last_fetch=now.isoformat(), last_note=note)
+        if answered:
+            state["last_status"] = answered.status
+            for f in FAILURE_FIELDS:
+                state.pop(f, None)
+        if ok:
+            state["last_ok"] = now.isoformat()
+        if fresh or outlook_new:
+            state["last_changed"] = now.isoformat()
+        save_state(key, state)
+    if stop:
+        raise stop
+    return not failed, note
 
 
 def save_tcb(page: str, now: datetime, stored: list[dict] | None = None,
@@ -182,10 +301,8 @@ def signal_watch(stored: list[dict], state: dict, now: datetime) -> tuple[int, b
 
 def run_tcb(now, force) -> tuple[bool, str]:
     key, state = pagasa_tcb.KEY, load_state(pagasa_tcb.KEY)
-    if in_cooldown(state, now):
-        return True, "cooldown"
-    if not _due(state, now, pagasa_tcb.MIN_INTERVAL_MIN, force):
-        return True, "not due"
+    if why := _skip(key, state, now, force):
+        return True, why
     resp = fetch(key, pagasa_tcb.URL, {}, now)
     ok = "Tropical Cyclone" in resp.text
     stored: list[dict] = []
@@ -203,16 +320,14 @@ def run_tcb(now, force) -> tuple[bool, str]:
     if signals:
         print(SIGNAL_LINE.format(n=signals))
         note += f"、シグナル {signals} 行{'(初めて。書式を突き合わせる)' if first else ''}"
-    _finish(key, state, now, resp, ok, note)
+    _finish(key, state, now, resp, ok, note, fresh > 0)
     return ok and not first, note
 
 
 def run_ffws(now, force) -> tuple[bool, str]:
     key, state = pagasa_ffws.KEY, load_state(pagasa_ffws.KEY)
-    if in_cooldown(state, now):
-        return True, "cooldown"
-    if not _due(state, now, pagasa_ffws.MIN_INTERVAL_MIN, force):
-        return True, "not due"
+    if why := _skip(key, state, now, force):
+        return True, why
     at = pagasa_ffws.slot(now.astimezone(PHT))
     resp = fetch(key, pagasa_ffws.URL, {}, now, form={"ymdhm": at.strftime("%Y%m%d%H%M")})
     rows = pagasa_ffws.parse(resp.text, at)
@@ -228,23 +343,21 @@ def run_ffws(now, force) -> tuple[bool, str]:
     changed = upsert_csv(DATA / "river_levels" / f"{at:%Y-%m}.csv", pagasa_ffws.FIELDS, keep, ["time_pht", "station_code"], ["time_pht", "station_code"])
     ok = len(rows) > 0
     note = f"{len(rows)} 観測所、{changed} 行を追加"
-    _finish(key, state, now, resp, ok, note)
+    _finish(key, state, now, resp, ok, note, changed > 0)
     return ok, note
 
 
 def run_volcano(now, force) -> tuple[bool, str]:
     key, state = phivolcs_volcano.KEY, load_state(phivolcs_volcano.KEY)
-    if in_cooldown(state, now):
-        return True, "cooldown"
-    if not _due(state, now, phivolcs_volcano.MIN_INTERVAL_MIN, force):
-        return True, "not due"
+    if why := _skip(key, state, now, force):
+        return True, why
     resp = fetch(key, phivolcs_volcano.URL, {}, now)
     today = now.astimezone(PHT).date()
     rows = phivolcs_volcano.parse(resp.text, today)
     changed = upsert_csv(DATA / "volcano_alert" / f"{today.year}.csv", phivolcs_volcano.FIELDS, rows, ["date_pht", "volcano"], ["date_pht", "volcano"])
     ok = len(rows) > 0
     note = f"{len(rows)} 火山、{changed} 行を更新"
-    _finish(key, state, now, resp, ok, note)
+    _finish(key, state, now, resp, ok, note, changed > 0)
     return ok, note
 
 
@@ -271,6 +384,10 @@ def main() -> int:
             continue
         try:
             ok, note = fn(now, args.force)
+        except Stopped as e:  # 実行権の期限切れ・親が居ない。残りの取得元にも行かない
+            print(f"[{key}] NG — 中断: {e}")
+            failed = True
+            break
         except Blocked as e:
             ok, note = False, f"停止: {e}"  # 初回は赤で気づけるようにする。以後はクールダウン中として緑。
         except Exception as e:  # noqa: BLE001 — 1 つの失敗で他の取得元を止めない
@@ -278,6 +395,9 @@ def main() -> int:
         print(f"[{key}] {'ok' if ok else 'NG'} — {note}")
         failed |= not ok
         time.sleep(PAUSE_SEC)
+    # 前の回が commit の前に止められていると、拒否の記録は手元の台帳にしか無い。state に写して共有する。
+    if shared := ledger.share(SOURCES):
+        print("手元の台帳にだけあったクールダウンを state に写した: " + "・".join(shared))
     return 1 if failed else 0
 
 

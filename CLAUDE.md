@@ -6,7 +6,8 @@
 ## 決まり
 - 有料の API・有料プランを足さない。
 - 取得元は `docs/sources/<key>.md` に robots / 規約 / 取り方を書いてから向ける。status が approved 以外の物は取らない。
-- 403 / 429 / challenge は即停止 + `state/<key>.json` に記録 + クールダウン(`collector/fetch.py`)。回避は書かない。
+- 拒否(401 / 403 / 407 / 429 / challenge)は即停止 + `state/<key>.json` と手元の台帳に記録 + クールダウン(`collector/fetch.py`)。回避は書かない。
+  5xx・通信断も同じ回の中でやり直さず、次に行ってよい時刻まで待つ。いつ行ってよいかの判定は `collector/due.py` だけに書く。
   GitHub の IP が拒否されたら、その取得元は止めたままにする。
 - TLS の検証は切らない。PHIVOLCS は中間証明書を送ってこないので、公開されている中間証明書を
   `collector/certs/` に同梱している(GlobalSign の 2 枚。期限は 2028-11-21 と、もう 1 枚は `openssl x509 -enddate` で確認。切れる前に差し替える)。河川水位のホストも同じ事情。
@@ -17,6 +18,11 @@
 **収集の登録上の正は GitHub Actions(`.github/workflows/collect.yml`)。** 手元のマシンの停電・回線断に左右されないようにするため。
 ただし GitHub の schedule は実測で 1 日 4〜7 回しか発火しないので、15 分間隔は Mac の予備(`scripts/fallback_collect.sh`、launchd、
 予備専用 clone `~/Library/Application Support/ph-hazards-fallback`)が実質担っている。両方の役割と故障の抜け方は `docs/ops.md`。
+
+- 予備は clone 本体に触らず、回ごとに一時の作業ツリーで収集 → 検証 → push する(`scripts/cycle.py`)。Actions と同時に取らないのは
+  origin の `refs/collect/lease`(`scripts/lease.py`)。origin を確かめられなければ取りに行かない。
+- **取得元や書き出すファイルを足すときは `collector/due.py` と `collector/verify.py` にも足す**(無いと commit の前に戻される)。
+- `scripts/cycle.py`・`scripts/lease.py` を変えても予備には自動で入らない(clone で `git pull --ff-only`)。`collector/` と `db/` は自動で入る。
 
 ## 場所の名寄せと D1 への書き出し
 - `vendor/psgc/` — PSGC の地域・州・市町(PyPI `psgc`、MIT)。四半期に 1 回差し替える。
@@ -34,7 +40,13 @@
 - **1 日の書き込み上限**は `state/d1-usage.json`(UTC の日付ごと)。数えるのは **API が返した `rows_written`**(索引の更新も入るので、送った行数より多い)。
   既定 6 万行。無料枠 10 万行は **アカウント全体で** もう 1 つのアプリと共有なので、残りは空けておく。
   上限に当たって止めるのは失敗ではない(0 で終わる)。上限の内側にさらに `--reserve`(既定 1 万)を空け、過去分の積み残しはそこまでで止める。
-- **送る順**は「小さい表 → 直近 2 か月の地震 → 過去分は新しい月から」。新しいデータを過去分の積み残しで待たせない。
+- **送る順**は「取得元ごとに データ本体 → その取得元の時刻(`source_status`)」、地震は直近 2 か月までを本体とし、続けて地区別の記録
+  (`source_unit_status`)、最後に過去分の地震(新しい月から)。新しいデータを過去分の積み残しで待たせない。
+- **時刻は本体の後にだけ進める。** 取得元 → 表の対応は `db/export.py` の `SOURCE_TABLES`。本体の単位が 1 つでも失敗・予算切れなら、
+  その取得元の時刻は送らない(`Unit.needs`)。取得元や表を足したらここにも足す(漏れは `tests/test_unit_status.py` が見つける)。
+- **時刻は巻き戻さない。** 時刻の 2 表だけは INSERT OR REPLACE でなく、D1 の行より新しいか同じときだけ上書きする UPSERT。
+  本体の表は、実行権の期限(`PH_HAZARDS_DEADLINE`)を過ぎた実行に書かせないことで守る。
+- `source_unit_status` は **10 行(5 地区 × 2 種類)をいつも一緒に**送り、表も自分で作る。止めるスイッチは `D1_UNIT_STATUS=off`(`docs/ops.md` §12)。
 - 過去分の地震(13.5 万件)は 1 回 `--eq-rows`(既定 4000)行ずつ。日々の上限に当たるまで詰め、残りは翌日に回す。
 - トークン・アカウント ID・データベース ID は出力しない。Actions の secrets は
   `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` / `D1_DATABASE_ID`。1 つでも無ければ送信を飛ばして 0 で終わる(フォークでも動くように)。
@@ -42,8 +54,11 @@
 
 ## 動かし方
     python3 -m unittest discover -s tests     # 実ページの切り抜きで解析を確認(通信なし)
+    SKIP_SLOW=1 python3 -m unittest discover -s tests   # 止まり方の再現(tests/test_cycle.py、全体の時間の大半)を飛ばす。commit 前は全部流す
     python3 -m collector.run                  # 1 回分(各取得元の最小間隔を守る)
     python3 -m collector.run --only phivolcs-eq --force
+    python3 -m collector.due                  # 取得元ごとに、いま取りに行ってよいか
+    python3 -m collector.verify               # 収集が書いた物の検証(commit の前に自動でも走る)
     python3 -m db.verify_local data               # D1 へ送る内容を手元の SQLite で検証
     python3 -m db.send data --dry-run             # 今回送る単位を見るだけ
     python3 -m db.send data                       # D1 へ送る(secrets が無ければ何もしない)
@@ -59,4 +74,8 @@
 - `data/volcano_alert/YYYY.csv` — 火山の警戒レベル(1 日 1 行)
 - `data/tcb/YYYY-MM.jsonl` — 台風公報の本文(整えた物)。発令中のみ。構造化は `collector/tcb_parse.py`(シグナルは実物で未確認。docs/sources/pagasa-tcb.md)
 - `data/hazard_susceptibility.csv` — 市町 × 層(洪水 100 年・土砂・高潮 SSA4)の危険度の面積率と区分。UP NOAH から非公開側で 1 回きりに作る派生物、ODbL(`.LICENSE`、docs/sources/noah.md)
-- `state/<key>.json` — etag、最終取得、クールダウン。Actions には永続ディスクが無いのでコミットする
+- `state/<key>.json` — etag、最終取得、クールダウン、続けて失敗した数と次に行ってよい時刻。Actions には永続ディスクが無いのでコミットする。
+  `last_ok` = 最後に**確認**できた時刻(304 を含む。ただし検証子を送っていて、対応するデータが手元にあるときだけ)、`last_changed` = 最後に**内容が変わった**時刻
+- `state/pagasa-regional.json` の `units` — 地区 × 種類(`advisories` / `outlook`)の結果。`outcome` は `issued` / `explicit_empty` /
+  `unreachable` / `unparseable` / `blocked`。後ろの 3 つでは `ok_at`・`item_count`・`active_ids` を**最後に確認できた値のまま残す**
+  (確認できないことをゼロ件や解除にしない)。履歴はこのファイルの git 履歴で読む。D1 には最新の 1 行だけ

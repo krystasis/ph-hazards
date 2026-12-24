@@ -54,6 +54,7 @@ queries = {
     "市町に発令中の注意報": ("select advisory_id, status from advisory_cities where city_code=? and expires_at > ? order by expires_at desc", (city, "2026-09-21T12:00:00+08:00")),
     "ホームの地図: 発令中の注意報の要約": ("select advisory_id, region, issued_at, towns_json from advisory_summary where expires_at > ? order by expires_at desc limit 60", ("2026-09-22T16:22:00+08:00",)),
     "全国の直近の地震 20 件": ("select * from earthquakes order by occurred_at desc limit 20", ()),
+    "地区別の確認記録": ("select unit, outcome, checked_at, ok_at, item_count, active_json from source_unit_status where source='pagasa-regional' and product='advisories' limit 8", ()),
     "観測所の直近の水位": ("select * from river_levels where station_code=? order by time_pht desc limit 12", ("11103201",)),
     "市町の年ごとの件数": ("select year, n, n_m4 from city_quake_years where city_code=? order by year limit 20", (city,)),
     "市町のマグニチュード帯 1 行": ("select * from city_quake_bands where city_code=?", (city,)),
@@ -89,6 +90,8 @@ print("manifest の大きさ:", len(json.dumps(manifest)) // 1024, "KB")
 print("\n--- 送る順(初回。小さい表 → 直近の月 → 過去分は新しい月から)")
 first = [u for u in plan(tables_fresh, {}, max_rows=20000) if u.statements]
 print("  " + " → ".join(u.key for u in first[:8]) + " → …")
+late = [u.key for i, u in enumerate(first) if any(k in {v.key for v in first[i:]} for k in u.needs)]
+print("  時刻は本体の後:", "OK" if not late else f"だめ! {late}")
 print("  過去分より前に送る行:", sum(u.rows for u in first if not u.backlog))
 
 print("\n--- 初回投入を 1 日 2 万行に区切った場合")

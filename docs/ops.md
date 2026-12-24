@@ -4,131 +4,162 @@
 この文書は、それが発火しなかったときに手元の Mac が肩代わりする**予備**(`scripts/fallback_collect.sh`)の話。
 
 予備を足した理由: リポジトリを作った日、`schedule` が一度も発火しなかった(手動の `workflow_dispatch` だけ通った)。
-GitHub の定期実行は遅れることも落ちることもあると明記されている(§7)ので、**穴を埋める側**を手元に置く。
-ただし取得元(政府サイト)を二重に叩かないことが最優先で、予備は「正が止まっているときだけ」動く。
+GitHub の定期実行は遅れることも落ちることもあると明記されている(§9)ので、**穴を埋める側**を手元に置く。
+ただし取得元(政府サイト)を二重に叩かないことが最優先で、取得元ごとの間隔と実行権(§2・§3)で守る。
 
-**実測(2026-09-21〜10-09)では、Actions の schedule は 1 日 4〜7 回しか発火しない**(設計は 96 回。§7)。
+**実測(2026-09-21〜10-09)では、Actions の schedule は 1 日 4〜7 回しか発火しない**(設計は 96 回。§9)。
 つまり 15 分間隔の大半を担っているのは Mac の予備で、Actions は Mac が止まっている(スリープ・停電・回線断)
 間の穴埋めになっている。役割の名前はそのままにしてあるが、**予備が止まると 15 分間隔は失われる**。
-2026-09-29〜10-09 はそうなっていた(§8)。
+2026-09-29〜10-09 はそうなっていた(§10)。
 
-## 1. 予備がやること・やらないこと
+## 1. 1 回分の流れ
 
-やること:
-- 15 分おきに起動し、`origin/main` の `state/*.json` を見て**正が生きているかだけ**を判定する。
-- 正が 10 分以上成功していなければ、`python3 -m collector.run` を 1 回走らせ、`data` と `state` だけを
-  `data: <UTC 時刻> (mac fallback)` で commit して push する。
-- 完走したら `logs/stamps/fallback-YYYY-MM-DD` を touch する(JobsBar の「今日済」)。
+入口は `scripts/fallback_collect.sh`(薄い入口)→ `scripts/cycle.py`。15 分おきに launchd が起動する。
+
+1. **手元のロック**を取る(`logs/fallback.lock`)。前の回が生きていれば何もせず終わる。
+2. `git fetch` で `origin/main` と実行権の ref を読む。**読めなければ取りに行かない**(コード 2)。
+3. 前の回が途中で死んでいれば、残りを `failed/` に**隔離**して片付ける(§4)。
+4. `origin/main` から**一時の作業ツリー**を `logs/work/<時刻>-<pid>/` に作る。ここから先は全部この中でやる。
+5. **判定**(`collector/due.py`)。取得元ごとに「最小間隔を過ぎたか・クールダウン中か」を見て、1 つも対象が無ければ終わる。
+6. **実行権**を取る(`scripts/lease.py`、§3)。Actions が持っていれば見送る。取れたらもう一度 fetch して判定し直す。
+7. 収集(`python3 -m collector.run`、最長 10 分)。
+8. **検証**(`collector/verify.py`)。だめな出力は隔離したうえで、その取得元の分だけ元に戻す。ほかの取得元の分は進める。
+9. `data` と `state` を `data: <UTC 時刻> (mac fallback)` で commit し、`HEAD:main` へ push。続けて D1 へ送り、`d1: …` を push。
+10. 一時の作業ツリーを消し、実行権とロックを返す。
 
 やらないこと:
-- **取得元への再試行・回避をしない。** 最小間隔とクールダウンは `collector/fetch.py` と `collector/run.py` が持っている。
-  403 / 429 / challenge はその取得元を止めて `state/<key>.json` に記録するだけ(予備は何も足さない)。
-- **持ち主の作業を触らない。** `main` に居ないか作業ツリーが汚れていれば、記録して非ゼロで終わる。
-  stash も checkout もしない。例外は**自分が残した故障**だけ(§8): main の rebase が途中で止まっていれば
-  `rebase --abort`、origin/main より先にある差分が全部 `(mac fallback)` のコミットなら `reset --hard origin/main`。
-  持ち主のコミットが 1 つでも混ざっていれば触らない。
-- **DB(D1)へ送らない**……のは当初の話で、2026-09-27 から正と同じ `db.send` で送る(末尾の節)。
-- 正が生きているときにデータを取りに行かない(= 二重取得しない)。
+- **clone 本体の作業ツリー・ブランチ・index に触らない。** 未保存の変更、別ブランチ、rebase の途中、push していないコミットがあっても、
+  そのまま残り、収集は止まらない。その代わり **clone は自動では進まない**(入口のコードを新しくするときは §6)。
+- **取得元への再試行・回避をしない。** 同じ回の中でやり直さず、次に行ってよい時刻まで待つ。
+- origin の状態を確かめられないまま取りに行かない。
 
-## 2. 「古い」の決め方
+## 2. いつ取りに行くか(Mac と Actions で同じ判定)
 
-`git fetch` したあと、**チェックアウトせずに** `git show origin/main:state/<key>.json` で `last_ok` を読む。
-手元の `state/` は予備が走った分しか進まないので見ない。正が回っているかは origin にしか出ない。
+`collector/due.py` が取得元ごとに決める。Mac(手順 5)、Actions の `gate`、`collector/run.py` が同じこれを使う。
+見るのは commit されて共有される `state/<key>.json` と、手元の**台帳** `logs/ledger/<key>.json` の両方で、**遅い方の時刻**を採る。
 
-見るのは**15 分間隔の取得元 3 つだけ**:
+| 状況 | 次に行ってよい時刻 |
+|---|---|
+| 成功・変更なし(304) | 最小間隔のあと(地震・地域発表・河川 14 分、台風公報 29 分、火山 59 分、ダム 170 分) |
+| 5xx・通信断・404 など | 最小間隔のあと。続けて失敗したら 2 倍ずつ延ばし、58 分で頭打ち(元の間隔が長い取得元は元の間隔) |
+| 403・401・407・challenge | 24 時間後 |
+| 429 | 6 時間後。`Retry-After` の方が長ければそちら |
 
-| key | 最小間隔 | 判定に使う |
-|---|---|---|
-| `phivolcs-eq` | 14 分 | ✓ |
-| `pagasa-regional` | 14 分 | ✓ |
-| `pagasa-ffws` | 14 分 | ✓ |
-| `pagasa-tcb` | 29 分 | — |
-| `phivolcs-volcano` | 59 分 | — |
-| `pagasa-flood`(ダム) | 170 分 | — |
+- **台帳はリクエストの前に書く。** 取得の直後に殺されても、同じ取得元へ間隔の内側で行き直さない。拒否も受けた直後に書く。
+  書けなければ取りに行かない。次の回が、台帳にしか無い拒否を state に写して push し、Actions にも伝える。
+- 台帳に etag は入れない(データを確定できなかった回の etag を覚えると、次が 304 になって取りこぼす)。
+- 地域発表は `state/pagasa-regional.json` の `units`(地区 → `last_fetch` / `last_ok` / `fails` …)で地区ごとに判定する。
+  1 地区だけ失敗が続けば、その地区だけ間隔が延びる(`units` が無い古い state なら取得元ごと)。
+  拒否は `units` があっても取得元(ホスト)ごと。
+- 1 つでも対象があれば走る。ほかの取得元が動いていることを理由に見送らない。
+- 手で見る: `python3 -m collector.due`(台帳も見るなら `PH_HAZARDS_LEDGER=<予備の clone>/logs/ledger` を付ける)。
 
-理由: 火山(60 分)やダム(3 時間)の `last_ok` は正が元気でも古いままになる。それを混ぜると
-「正が止まった」と誤判定して二重に取りに行く。逆に 15 分ソースは正が 1 回回れば必ず新しくなるので、
-**3 つのうち最新のもの**が正の生存時刻そのものになる。
+## 3. 実行権(Mac と Actions が同時に取りに行かないための lease)
 
-- 最新の `last_ok` が **10 分以内** → 正は動いている → 何もせず `exit 0`(ログは 1 時間に 1 行だけ)。
-- **10 分超** → 予備が走る。当初は 40 分(15 分周期 + GitHub 側の遅れを 1 回ぶん見逃しても誤発火しない幅)
-  だったが、実測で Actions は 3〜7 時間おきにしか来ないので「遅れただけの正」との競合はほぼ起きず、
-  予備が実質の正になった。**この幅は 15 分の起動間隔より短くないといけない**: 20 分にしたとき、予備自身の
-  前回の成功が 16 分前で「新しい」と見送り、1 回おきにしか走らず 30 分間隔になった(2026-10-09 に確認)。
-  取得元を叩く間隔は `collector/run.py` の最小間隔(15 分ソースは 14 分)が別に守るので、ここを短くしても
-  二重取得にはならない(Actions の直後に走れば collector が「まだ早い」と何もせず終わる)。
-  同じ分に両方が commit して衝突しても、予備が自分のコミットを捨てて抜ける(§8)。
-  逆向きも同じ: Actions の入口(`gate` ジョブ、`scripts/primary_fresh.py`)が同じ 3 つの `last_ok` を見て、
-  10 分以内なら収集を見送る(2026-10-17 から)。それでも衝突したら Actions 側も自分のコミットを捨てて 0 で終わる
-  (`scripts/push_commit.sh`)。手動実行(workflow_dispatch)は見送らない。
-- どの state にも `last_ok` が無い → 古いとみなして走る。
+origin の ref **`refs/collect/lease`** が 1 つだけの実行権。中身の無い commit を指し、本文に持ち主の種類と期限(25 分)が JSON で入る。
 
-例外: 3 つとも 24 時間クールダウン(403 など)に入ると `last_ok` が進まないので、予備は 15 分おきに
-`collector.run` を呼び続ける。ただしクールダウン中の取得元には**行かない**ので外への通信は増えず、
-差分も出ないので commit もされない。`state/<key>.json` の `cooldown_until` を見れば分かる。
+- 取る・返すは `git push --force-with-lease=refs/collect/lease:<見た sha>`。見たときから変わっていれば git が断るので、同時でも 1 つしか通らない。
+- 持ち主が死んでも**期限で必ず解ける**。期限の 2 分後(時計のずれの分)から引き継げる。Mac は自分の前の回の物なら待たずに取り直す
+  (手元のロックで、前の回が死んでいると分かっているため)。
+- 持ち主は期限の 1 分前から新しいリクエストも push もしない(スリープ明けに古い回が動き出しても取りに行かない)。
+- ブランチでもタグでもないので、一覧にも Actions の `push` にも出ない。push は 1 回の収集につき 2 回増える。対象が無い回は 0 回。
 
-## 3. 終了コードとログ
+```bash
+git ls-remote origin 'refs/collect/*'     # 誰か持っているか(空なら空き)
+python3 -m scripts.lease show             # 持ち主の種類と期限
+git push origin :refs/collect/lease       # 手で消す(ふつうは不要。25 分待てば解ける)
+```
+
+手元のロック `logs/fallback.lock`(中は空のディレクトリ)は従来どおり。持ち主の pid と開始時刻は隣の `logs/fallback.lock.json` にあり、
+死んでいればすぐ、分からなければ 45 分で踏み越える。
+
+`python3 -m collector.run` を手で動かすときは実行権を取らない(間隔とクールダウンだけは守る)。予備の clone では `scripts/fallback_collect.sh` を使う。
+
+## 4. 隔離(`failed/`)
+
+途中で死んだ・検証を通らない・push できなかった回の変更は、捨てる前に `failed/<UTC時刻>/` に写す。新しい方から 20 件、30 日まで。
+
+| ファイル | 中身 |
+|---|---|
+| `meta.json` | どの段階で(`collect` / `verify` / `push` / `d1`)、なぜ、元の commit、ファイルの一覧 |
+| `changes.patch` | origin/main に入っていない変更(`git apply` できる形) |
+| `untracked/` | まだ git に入っていなかったファイル |
+
+**ふつうは何もしなくてよい。** 次の回が取り直す。後から取れない物(注意報・河川水位・台風公報)を拾いたいときだけ、開発用の clone で戻す:
+
+```bash
+cat <予備の clone>/failed/<時刻>/meta.json
+git switch -c rescue origin/main
+git apply --3way --include='data/*' <予備の clone>/failed/<時刻>/changes.patch   # state は戻さない(時刻と etag が古くなる)
+python3 -m collector.verify               # 通ったら commit して push
+```
+
+`logs/work/` に残っている物は次の回が隔離する。手で消さなくてよい。
+
+## 5. 終了コード・ログ・通知
 
 | コード | 意味 | JobsBar | 通知 |
 |---|---|---|---|
-| 0 | 正常(見送り、または収集して push まで完走) | 緑・今日のスタンプあり | なし |
-| 1 | 今回は見送った/持ち越した(作業ツリーが汚れている・main に居ない・収集が NG・push を諦めた) | 赤(スタンプなし) | 3 時間続いたら 1 日 1 回 |
-| 2 | 予備そのものが動けない(ロックを取れない・`git fetch` / `pull` が失敗) | 赤 | 毎回(plist 側)+ 上と同じ |
+| 0 | 正常(対象が無い・ほかの実行が収集中・収集して push まで完走) | 緑 | なし |
+| 1 | 今回は取れなかった(収集が NG・検証 NG・push が競合)、または**長く成功していない取得元がある** | 赤(スタンプなし) | 3 時間続いたら 1 日 1 回。止まっている取得元はその場で(同じ 1 日 1 回の枠) |
+| 2 | 予備そのものが動けない(`git fetch` 失敗・実行権を確かめられない・予期しない失敗) | 赤 | 毎回(plist 側)+ 上と同じ |
 
-「3 時間続いたら」は `logs/.fallback-stale-since`(最初に収集できなかった時刻)で数える。収集して push できた回、
-または正が動いていて見送った回に消える。通知は `logs/.fallback-notified` に日付を書いて 1 日 1 回に抑える。
-これを足したのは、終了コード 1 が 10 日続いても誰も気づかなかったから(§8)。JobsBar のスタンプは
-「正が動いていて見送った回」にも付くので、予備が壊れていても 1 日 1 回の Actions でスタンプが付き、緑に見える。
+- 「長く成功していない」= 最後の成功から、最小間隔 + 3 時間。拒否でクールダウンしている取得元も入る。
+  1 つだけ止まっているのを、ほかの取得元の成功で隠さないため。
+- **スタンプ** `logs/stamps/fallback-YYYY-MM-DD` は、origin を確かめ、NG も止まっている取得元も無かった回だけ付く。
+  ほかの実行が収集中で見送った回には付かない。
+- ログは `logs/launchd-fallback.log`。対象が無い回は 1 時間に 1 行だけ。太ったら `: > logs/launchd-fallback.log`(削除はしない)。
+- 「続いている」は `logs/.fallback-stale-since`、通知した日は `logs/.fallback-notified`。
+- `logs/` と `failed/` は `.gitignore` に入っている。
 
-- ログ: `logs/launchd-fallback.log`(launchd の stdout / stderr をまとめてここへ)。
-- 平常時は 1 時間に 1 行しか書かない(`logs/.fallback-quiet` に最後に書いた時刻を持つ)。
-- 太ってきたら `: > logs/launchd-fallback.log` で空にする(削除するとジョブが起動しなくなる場合がある。
-  `jobsbar/docs/launchd-jobs.md` の EX_CONFIG の項)。
-- ロックは `logs/fallback.lock`(`mkdir`)。45 分より古い残骸は踏み越える(SIGKILL で trap が走らないため)。
+## 6. 登録・更新・切り戻し
 
-**`logs/` は git 管理に入れない。** `.gitignore` に以下が無いと、予備が作る `logs/` 自身で作業ツリーが
-汚れ続け、予備は永久に見送る(ログにその旨を出す):
-
-```
-logs/
-```
-
-## 4. 登録・解除・確認
+前提: `/bin/bash` に Full Disk Access。push は ssh で、鍵が ssh-agent / キーチェーンに読み込まれていること。
 
 ```bash
-# 登録(ここではやっていない。持ち主が判断して実行する)
-# 予備専用の clone を作って、そこから登録する(開発用の作業ツリーに入れない。汚れていると予備が走らないため)
+# 初めて登録(予備専用の clone を作って、そこから)
 git clone git@github.com.krystasis:krystasis/ph-hazards.git ~/Library/Application\ Support/ph-hazards-fallback
 ~/Library/Application\ Support/ph-hazards-fallback/scripts/launchd/install.sh
 
-# 確認
-launchctl list | grep ph_hazards
+# 確認・今すぐ 1 回・判定だけ・解除
 launchctl print gui/$(id -u)/com.kazuki.ph_hazards.fallback | head -40
-tail -f logs/launchd-fallback.log
-ls -l logs/stamps/
-
-# 今すぐ 1 回
-launchctl kickstart -k gui/$(id -u)/com.kazuki.ph_hazards.fallback
-
-# 手で確かめる(何も変えない)
+launchctl kickstart gui/$(id -u)/com.kazuki.ph_hazards.fallback     # -k は付けない(動いている回を殺す)
 scripts/fallback_collect.sh --dry-run
-
-# 解除
-launchctl bootout gui/$(id -u)/com.kazuki.ph_hazards.fallback
-rm ~/Library/LaunchAgents/com.kazuki.ph_hazards.fallback.plist   # または scripts/launchd/install.sh --remove
+scripts/launchd/install.sh --remove
 ```
 
-前提:
-- `/bin/bash` に Full Disk Access(無いと launchd から `~/Documents` を読めず、エラーも出ずに何も起きない)。
-- push は ssh(`github.com.krystasis` の `IdentityFile`)。鍵にパスフレーズがあるので、**ssh-agent / キーチェーンに
-  読み込まれている必要がある**。読み込まれていないと `git fetch` の時点でコード 2 で止まり、通知が出る。
-- 正(Actions)を止めるわけではない。予備は正と共存する前提で、両方が同時に走っても
-  `git pull --rebase` と push の再送で吸収する(押し戻されたら 1 回だけやり直し、駄目なら次の 15 分)。
-  rebase が衝突したら自分のコミットを捨てる(§8)。同じ分のデータは正が取っている。
-- スクリプトや plist を変えたら、予備用 clone で `git pull` してから `scripts/launchd/install.sh` を入れ直す
-  (plist は登録時にコピーされるので、clone を進めただけでは `Comment` などが変わらない)。
+**収集のコード**(`collector/`・`db/`)は毎回 origin/main の物が動くので、push すれば次の回から効く。
+**入口のコード**(`scripts/cycle.py`・`scripts/lease.py`・`scripts/fallback_collect.sh`)と plist は clone の物が動く。変えたら clone で
+`git pull --ff-only` し、plist も変えたら `scripts/launchd/install.sh` を入れ直す(ずれていると、ログに 1 時間に 1 行までで出る)。
 
-## 5. どちらが作ったコミットか
+### この版(一時の作業ツリー + 実行権)を入れる
+
+**注意: 旧版の予備は毎回 `git pull` するので、main に入れた時点で、旧版が次に収集する回から勝手に新版へ切り替わる。**
+見ているときに入れる。
+
+1. 予備を止める: `scripts/launchd/install.sh --remove`(clone で)。`ls logs/fallback.lock` が無いこと = 動いている回が無いこと。
+2. この変更を main に入れて push する(Actions は次の回から新版)。
+3. clone で `git status` が空、ブランチが main なのを見て `git pull --ff-only`。
+4. `scripts/fallback_collect.sh --dry-run` → 判定が出て「実行権: 空き」。
+5. `scripts/fallback_collect.sh; echo $?` → 0。`git ls-remote origin 'refs/collect/*'` が空(返せている)。`ls logs/work failed` に残りが無い。
+6. `scripts/launchd/install.sh` で登録し直す。
+7. **Actions 側**: `gh workflow run collect.yml` を 1 回。`Acquire lease` と `Release lease` が通ること。
+   断られたら `GITHUB_TOKEN` では `refs/collect/` に書けないということなので、切り戻す。
+
+### 切り戻す
+
+1. clone で `scripts/launchd/install.sh --remove`。動いている回が無いことを確かめる。
+2. 開発用の clone で、入れたコミットを `git revert` して push(Actions も旧版に戻る)。
+3. 予備の clone で `git pull --ff-only`(旧版は main に居て作業ツリーが空でないと走らない)。
+4. 新版の残りを片付ける: `rm -rf logs/fallback.lock logs/fallback.lock.json`、`git worktree list` に `logs/work/` の物があれば
+   `git worktree remove --force <場所>`。
+5. 実行権の ref を消す: `git push origin :refs/collect/lease`(旧版は見ないので、残っていても害は無い)。
+6. `scripts/launchd/install.sh`。
+
+state に増えた欄(`fails`・`next_ok_at`・`last_attempt`・`last_error`)は旧版が読まないだけで、そのまま残してよい。
+クールダウン(`cooldown_until`)は旧版も守る。急ぎで止めるだけなら 1 と `gh workflow disable collect.yml`。
+
+## 7. どちらが作ったコミットか
 
 両方とも `ph-hazards-bot <actions@users.noreply.github.com>` 名義なので、**コミットメッセージで見分ける**。
 
@@ -145,7 +176,7 @@ git log --oneline --grep='mac fallback' -10    # 予備が出た回だけ
 予備のコミットが続いているなら正が落ちている。Actions 側は `gh run list --workflow collect.yml -L 20` で見る
 (`created`/`event` が `schedule` の行が出ていなければ定期実行が発火していない)。
 
-## 6. 両方止まったとき
+## 8. 両方止まったとき
 
 1. まず外(取得元)が拒否していないか: `state/<key>.json` の `cooldown_until` と `last_block`。
    拒否されているなら**待つ**。回避は書かない(CLAUDE.md)。
@@ -161,9 +192,9 @@ git log --oneline --grep='mac fallback' -10    # 予備が出た回だけ
    - ダム・火山 — 1 日 1 行なので、その日のうちに 1 回でも回れば埋まる。
    - 注意報(`data/advisories`)・河川水位・台風公報 — **その時刻の発表しか出ていないので後から取れない**。
      止まっていた間は欠測として残る。長く止めない。
-4. Actions が 60 日ルールで無効化されていたら、リポジトリの Actions 画面から有効化し直す(§7)。
+4. Actions が 60 日ルールで無効化されていたら、リポジトリの Actions 画面から有効化し直す(§9)。
 
-## 7. GitHub Actions の定期実行について(確認済み / 未確認)
+## 9. GitHub Actions の定期実行について(確認済み / 未確認)
 
 docs.github.com「Events that trigger workflows」で確認した(2026-09-21 に参照):
 
@@ -200,27 +231,76 @@ gh run list --workflow collect.yml -L 200 --json createdAt,event \
   -q '.[] | select(.event=="schedule") | .createdAt[0:10]' | sort | uniq -c   # 1 日の発火回数
 ```
 
-## 8. 予備が 10 日止まった(2026-09-29〜10-09)
+## 10. 止まった記録
 
-2026-09-29T02:15Z、予備と Actions が同じ分に同じファイル(`data/advisories/2026-09.jsonl` と `state/*.json`)を
-commit し、予備の push 前の `git pull --rebase` が衝突した。スクリプトは「持ち主の作業を触らない」ため
-rebase を abort せず、予備用 clone は rebase 途中の detached HEAD で残った。以後 723 回、15 分おきに
-「main ではなく HEAD に居るので見送る」で終了コード 1。通知はコード 2 以上にしか無く、JobsBar のスタンプは
-Actions が生きている瞬間の見送り(コード 0)で毎日付いたので、見た目は緑のまま 10 日間止まっていた。
+### 2026-09-29〜10-09(10 日)
 
-その間 Actions だけが動き、1 日 4〜6 回の収集になった(河川水位は 17 局 × 5 回 ≒ 85 行/日、注意報の発令・解除の
-時刻は 3〜7 時間の粗さ)。注意報・河川水位・台風公報の欠測は後から埋められない(§6)。
+予備と Actions が同じ分に同じファイルを commit し、予備の `git pull --rebase` が衝突。rebase 途中の detached HEAD が残り、
+以後 723 回「main に居ないので見送る」(コード 1)。通知はコード 2 以上にしか無く、スタンプは Actions が生きている瞬間の見送りで
+毎日付いたので、緑のまま気づけなかった。その間 1 日 4〜6 回の収集になった(注意報・河川水位・台風公報の欠測は埋められない)。
+直したこと: 自分が残した rebase とコミットの後始末、3 時間続いたら通知。衝突した分は clone の
+`backup/mac-fallback-2026-09-29` に残してある。
 
-直したこと(2026-10-09):
-- 予備用 clone: `git rebase --abort` し、衝突した自分のコミットを `backup/mac-fallback-2026-09-29` に残して main を
-  origin/main に揃えた。
-- `scripts/fallback_collect.sh`: 走る前と rebase に失敗したときに `recover` を呼ぶ。main の rebase が途中なら abort、
-  origin/main との差分が全部 `(mac fallback)` のコミットなら `reset --hard origin/main`。持ち主の物が混ざっていれば触らない。
-- 終了コード 1 / 2 が 3 時間続いたら 1 日 1 回 macOS 通知(§3)。
-- 判定の幅を 40 分 → 10 分(§2。最初 20 分にしたら 30 分間隔になったので同日に直した)。
+### 2026-12 前半〜12-23(約 2 週間)
 
-## D1 への送信(予備側、2026-09-27 追加)
+収集の途中で終了信号を受け、書きかけのダム CSV と state 2 件が clone の作業ツリーに残った。「作業ツリーが汚れていれば、持ち主の作業かも
+しれないので見送る」判定が、自分の残骸を持ち主の物とみなして見送り続けた。スタンプはやはり Actions の直後の見送りで付いていた。
+直したこと(この版): 収集を clone 本体と切り離した(§1)。残骸は隔離して進む(§4)。取得の時刻と拒否は台帳に残す(§2)。
+同時に取らないのは実行権で守る(§3)。判定は取得元ごとで、長く成功していない取得元があれば赤くする(§5)。
+どの止まり方からも次の回で戻ることを `tests/test_cycle.py` で確かめている。
+
+## 11. D1 への送信(予備側、2026-09-27 追加)
 
 - 予備も、正(Actions)と同じ `python3 -m db.send data` で D1 に送る。予算(1 日の書き込み行数)は `state/d1-usage.json` がコミットされて共有されるので、両方が走っても合計で守られる。
 - 資格情報は `~/.config/ph-hazards/d1.env`(`CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` / `D1_DATABASE_ID`、`chmod 600`)。無ければ送らない。
+- 途中で失敗しても、送れた分の manifest と使った行数は push する(Actions と同じ。次の回が続きから送る)。
 - 正の GitHub の定期実行は数時間遅れることがあり、予備だけが動いている時間帯はサイトの D1 が古くなる。それを防ぐための追加。
+
+## 12. D1 の時刻とデータ本体をそろえる(2026-12-24 追加)
+
+サイトの「○分前に確認」は D1 の `source_status`(取得元ごと)と `source_unit_status`(地域発表の地区 × 種類ごと)から出る。
+以前は時刻を最初に送っていたので、本体の送信が途中で止まると、時刻だけ新しく中身は古い、が起き得た。
+
+- 時刻は、その取得元の本体の表が**全部送れた後にだけ**送る。失敗・予算切れなら直前の確定した時刻が残る。過去分の地震の積み残しは待たない。
+- 時刻の行は、D1 にある行より新しいか同じときだけ上書きする。遅れて着いた古い実行では戻らない。
+- 本体の表には行ごとの時刻が無いので、同じ守り方はできない。代わりに (1) 送信は push が通った最新の木からしか行わない、
+  (2) Mac と Actions は同時に動かない(§3)、(3) 実行権の期限を過ぎたら次の文を送らない、の 3 つで守る。
+  残る隙は、期限の直前に送り出した 1 文が、次の実行の後に届いたときだけ。
+
+### 本番の表を定期ジョブが作ることについて
+
+`source_unit_status` の送信は、先頭で毎回 `CREATE TABLE IF NOT EXISTS` を流す。
+
+- **よい点**: スキーマの当て忘れで、15 分ごとの送信が失敗し続けることが無い。表があれば何も起きない。
+- **よくない点**: 本番のスキーマの変更が、人の作業でなく **main に入れた後の最初の送信**で起きる。
+  作るのは新しい空の表 1 つだけで、既にある表・行・索引には触らない。形を変える変更(ALTER など)はここに書かない。
+- つまり **main に入れることが、本番の D1 に表を作ることを意味する。** 入れる前に持ち主の承認を取る。
+
+### 入れる(スキーマ → コード)
+
+1. (基本)持ち主が表を作る: `db/schema.sql` の `source_unit_status` の CREATE 文を本番の D1 に流す。飛ばしても手順 3 で作られる。
+2. 地域別ページを人が 5 つとも開き、発表の無い欄に「there is no … Issued」の文が出ているかを見る。
+   空の欄があれば入れない(その地区が毎回 `unparseable` になる。`docs/sources/pagasa-regional.md`「判定」)。
+3. main に入れて push。`scripts/cycle.py` も変わっている(送信に実行権の期限を渡す)ので、§6 のとおり予備の clone で `git pull --ff-only`。
+   しなくても収集と送信は動くが、期限の守りが予備で効かない。
+4. 次の回のログに `D1: source_unit_status:pagasa-regional 10 行 / 2 文` が出る。D1 で
+   `SELECT unit, product, outcome, ok_at, item_count FROM source_unit_status` が 10 行、`ok_at` が `state` と同じ。
+5. その日の `state/d1-usage.json` の増え方を見る(下の見積もり)。
+
+### 止める・切り戻す
+
+1. **送信を止める**(ほかの表には影響しない)。両方で止める:
+   - Actions: リポジトリ変数 `gh variable set D1_UNIT_STATUS --body off`
+   - 予備: `~/.config/ph-hazards/d1.env` に `D1_UNIT_STATUS=off` を足す
+2. **行を消す**: `DELETE FROM source_unit_status;`。サイトは「未測定」に戻り、`source_status` だけで判定する。
+   止めただけで行を残すと、45 分後からサイトがその地区を「確認が古い」と見る。
+3. 表ごと消すなら `DROP TABLE source_unit_status;`。消した後にスイッチを戻せば、次に確認した回が表と 10 行を作り直す。
+4. コードを戻すなら `git revert`。`state` の `units` は旧版が読まないだけで、残してよい。
+
+時計の狂った実行が未来の時刻を書いてしまったときは、1 日より先の時刻なら次の回が自動で上書きする。
+
+### 書き込みの見積もり
+
+地区別の 10 行は `checked_at` が毎回変わるので毎回書かれ、1 回 10 行、15 分おきに全部動いて **1 日 960 行**(上限 5 万行の約 2%)。
+索引の無い WITHOUT ROWID の表なので 1 行 = 1 の見込み。SQLite の変更行数で確かめた値で、D1 の `rows_written` では未確認。
+取得元の時刻(`source_status`)は前から毎回書いていたので増えない。比べる相手: 2026-12-01〜08 の実績は 1 日 8,475〜28,240 行。

@@ -17,12 +17,33 @@
 - 静的 HTML。`<div id="rainfalls">` に豪雨警報、`<div id="thunderstorms">` に雷雨の Advisory / Watch / Information。
   1 件 = 内側の `<div>` 1 つ。本文に対象の州と市町名が列挙される(例: `Bulacan (Meycauayan, Marilao, and Obando)`)。
 - 発令なしのときは "As of today, there is no Heavy Rainfall Warning Issued." の 1 文。
+  **確かめてあるのは大雨の欄だけ**(2026-09-21 の NCR の実物)。雷雨の欄が「なし」のときの実物は手元に無い(下の「判定」)。
 - 「Issued at」の書式が地域で少し違う(コロンの有無、曜日の有無)。どちらも解析できる。
 - 2026-09-21 の実測: 9:34 発令の注意報が 10:10 の取得時点で載っていた。注意報の有効時間は 2〜3 時間。
 
 ## 判断
 - 15 分間隔(最小 14 分)。1 回 5 リクエスト、間を 2 秒空ける。条件付き GET は効かない(動的ページ)。
 - 市町名の PSGC への名寄せはサイト側でやる。ここでは本文をそのまま残す。
+
+## 判定(地区 × 種類ごとの結果)— 2026-12-24
+`collector/pagasa_regional.py` の `read`。1 地区の失敗で残りの地区を止めない(拒否だけは同じホストなので残りにも行かない)。
+始める地区は回ごとに 1 つずらす。5xx・通信断の待ち時間も地区ごと。
+
+| outcome | いつ |
+|---|---|
+| `issued` | 雷雨と大雨の両方の欄を読めて、どちらかに発表がある |
+| `explicit_empty` | 両方の欄があり、どちらも中身が「なし」と言い切る文だけ |
+| `unparseable` | 欄が無い / 途中で切れている / **空で「なし」の文も無い** / 本文があるのに読めない / 発表時刻が読めない |
+| `unreachable` | 通信断・5xx・404 など。`note` に `HTTP 503` のような短い理由 |
+| `blocked` | 403・429・challenge など |
+
+- 取得元全体の `last_ok` は、1 回の中で 5 地区とも `issued` か `explicit_empty` だったときだけ進む。週間予報の失敗では止めない。
+- `unparseable` でも読めた発表は `data/advisories` に残す(途中で切れた欄の分だけは残さない。切れた本文が別の発表に見えるため)。
+- **確認済み(2026-12-24、ブラウザで 5 地区のページのソースを見た)**: 雷雨の発表が無い地区(その時は ncrprsd と nlprsd)の雷雨の欄は
+  `<div>As of today, there is no Thunderstorm Advisory Issued.</div>` の 1 文で、空ではない。大雨の欄は従来どおり
+  "As of today, there is no Heavy Rainfall Warning Issued."。テストの「なし」の文はこの実物と同じ。
+- 出典の URL は地区から決まる(`BASE` + 地区)。データの行には持たせていない。
+- 訂正(同じ番号の出し直し)は本文が違うので別の id になる。`active_ids` から古い id が消え、本体の行は残る。
 
 ## 追記: 週間予報(Extended Weather Outlook)— 2026-09-26
 - **同じページ・同じ取得から読む**(リクエストは増やさない)。`collector/pagasa_regional.py` の `parse_outlook`。

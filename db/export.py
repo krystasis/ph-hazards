@@ -20,7 +20,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from places.advisory_places import city_codes, extract
-from collector.pagasa_regional import PROVINCE_DAY
+from collector.pagasa_regional import KEY as REGIONAL, PRODUCTS, PROVINCE_DAY, REGIONS
 from collector.pagasa_tcb import clean_text as clean_tcb
 from collector.tcb_parse import parse as parse_tcb
 from places.eq_places import resolve
@@ -57,12 +57,14 @@ COLUMNS = {
                            "coastal_text", "forecast_json"],
     "cyclone_signals": ["sha", "signal", "area", "area_kind", "province_code", "city_code"],
     "source_status": ["source", "last_ok", "last_fetch", "note"],
+    "source_unit_status": ["source", "unit", "product", "outcome", "checked_at", "ok_at", "item_count", "active_json", "note"],
 }
 KEYS = {
     "earthquakes": ["event_id"], "city_quake_stats": ["city_code"], "city_quake_rates": ["city_code"], "big_quakes": ["event_id"], "advisories": ["id"],
     "advisory_cities": ["city_code", "advisory_id"], "advisory_summary": ["advisory_id"], "dam_levels": ["dam", "obs_date"],
     "flood_watch": ["sub_basin", "date_pht"], "river_levels": ["station_code", "time_pht"],
     "volcano_alert": ["volcano", "date_pht"], "cyclone_bulletins": ["sha"], "source_status": ["source"],
+    "source_unit_status": ["source", "unit", "product"],
     "city_quake_years": ["city_code", "year"], "city_quake_bands": ["city_code"], "city_quake_months": ["city_code", "month"],
     "daily_quake_counts": ["day"], "regional_outlook": ["region", "issued_at", "day_index"],
     "province_outlook": ["province_code", "issued_at", "day_index"],
@@ -72,15 +74,25 @@ NUMERIC = {"lat", "lon", "depth_km", "mag", "distance_km", "total", "m4_plus", "
            "n_m3", "n_m4", "n_m5", "m4_per_year", "p30_m4", "p365_m4", "rwl_m", "dev_24h_m",
            "nhwl_m", "dev_nhwl_m", "rule_curve_m", "dev_rule_curve_m", "wl_m", "alert_m", "alarm_m", "critical_m",
            "alert_level", "year", "n", "lt3", "m3", "m4", "m5", "latest_30d", "latest_30d_max", "day_index", "tmin", "tmax",
-           "center_lat", "center_lon", "max_wind_kmh", "gust_kmh", "signal", "n_towns"}
+           "center_lat", "center_lon", "max_wind_kmh", "gust_kmh", "signal", "n_towns", "item_count"}
 
 # 追記しかされない表は、行ごとのハッシュを持たずに「どこまで送ったか」だけ覚える(manifest を小さく保つ)。
 WATERMARK = {"river_levels": "time_pht", "cyclone_bulletins": "fetched_utc", "advisories": None, "advisory_cities": None,
              "advisory_summary": None}
-# 送る順。新しいデータを過去分の積み残しで待たせないため、小さい表を先に置く(地震はこの後ろ)。
-APPEND_ORDER = ("advisories", "advisory_cities", "advisory_summary", "river_levels", "cyclone_bulletins")
-ROWHASH_ORDER = ("source_status", "cyclone_advisories", "cyclone_signals", "regional_outlook", "province_outlook", "city_quake_stats", "city_quake_rates", "big_quakes", "city_quake_years",
-                 "city_quake_bands", "city_quake_months", "daily_quake_counts", "dam_levels", "flood_watch", "volcano_alert")
+# 取得元 → その取得元が書く表。**送る順**でもある。取得元の時刻(source_status)は、ここに並ぶ表が全部送れた後にだけ進める。
+# 地震の本体(earthquakes)は直近の月だけを数え、過去分の積み残しは含めない(含めると時刻が永久に進まない)。
+# 取得元・表を足したらここにも足す(tests/test_unit_status.py が漏れを見つける)。
+SOURCE_TABLES = {
+    REGIONAL: ("advisories", "advisory_cities", "advisory_summary", "regional_outlook", "province_outlook"),
+    "pagasa-tcb": ("cyclone_bulletins", "cyclone_advisories", "cyclone_signals"),
+    "pagasa-ffws": ("river_levels",),
+    "pagasa-flood": ("dam_levels", "flood_watch"),
+    "phivolcs-volcano": ("volcano_alert",),
+    "phivolcs-eq": ("city_quake_stats", "city_quake_rates", "big_quakes", "city_quake_years", "city_quake_bands",
+                    "city_quake_months", "daily_quake_counts", "earthquakes"),
+}
+OTHER_TABLES = ("hazard_susceptibility",)   # 定期の取得元を持たない表
+UNIT_SOURCES = {REGIONAL: [(u, p) for u in REGIONS for p in PRODUCTS]}   # 地区別の記録を持つ取得元と、そろっているべき行
 # 集計の表は、元の地震の付け替え(aliases.json の追加など)で行が消えることがある。manifest にあって今回無い行は D1 からも消す。
 # 台風の 2 表も、解析の直しで行が消えることがある(シグナルの読み違いを直したときなど)。
 DELETE_GONE = {"city_quake_years", "city_quake_bands", "city_quake_months", "cyclone_advisories", "cyclone_signals"}
@@ -94,7 +106,6 @@ COLUMNS["hazard_susceptibility"] = ["city_code", "layer", "class_high_pct", "cla
                                     "label", "source_version", "computed_at"]
 KEYS["hazard_susceptibility"] = ["city_code", "layer"]
 NUMERIC |= {"class_high_pct", "class_medium_pct", "class_low_pct"}
-ROWHASH_ORDER += ("hazard_susceptibility",)
 DELETE_GONE |= {"hazard_susceptibility"}
 
 _HOURS = re.compile(r"(\d+)\s*(?:to\s*(\d+)\s*)?hours?|an\s+hour", re.I)
@@ -138,10 +149,31 @@ def source_status(state: Path) -> dict[tuple, dict]:
     return rows
 
 
+def unit_status(state: Path) -> dict[tuple, dict]:
+    """`state/<key>.json` の units → 地区 × 種類の確認記録。まだ 1 度も試していない地区は行にしない。"""
+    rows: dict[tuple, dict] = {}
+    for source, expected in UNIT_SOURCES.items():
+        try:
+            units = json.loads((state / f"{source}.json").read_text(encoding="utf-8")).get("units") or {}
+        except (ValueError, OSError, AttributeError):
+            continue
+        for unit, product in expected:
+            r = (units.get(unit) or {}).get(product)
+            if r:
+                ids = r.get("active_ids")
+                rows[(source, unit, product)] = {
+                    "source": source, "unit": unit, "product": product, "outcome": r["outcome"], "checked_at": r["checked_at"],
+                    "ok_at": r.get("ok_at") or "", "item_count": _s(r.get("item_count")),
+                    "active_json": "" if ids is None else json.dumps(ids, ensure_ascii=False, separators=(",", ":")),
+                    "note": r.get("note") or ""}
+    return rows
+
+
 def build(data: Path, state: Path | None = None) -> dict[str, dict[tuple, dict]]:
     """データファイル → テーブルごとの {主キー: 行}。"""
     t: dict[str, dict[tuple, dict]] = {name: {} for name in COLUMNS}
-    t["source_status"] = source_status(state if state is not None else data.parent / "state")
+    state = state if state is not None else data.parent / "state"
+    t["source_status"], t["source_unit_status"] = source_status(state), unit_status(state)
     stats: dict[str, dict] = {}
 
     for f in sorted((data / "earthquakes").glob("*.csv")):
@@ -400,14 +432,16 @@ class Unit:
     「範囲 DELETE → 入れ直し」なので、次の回に丸ごと送り直して構わない。
     """
 
-    __slots__ = ("key", "table", "statements", "rows", "backlog", "_patch")
+    __slots__ = ("key", "table", "statements", "rows", "backlog", "needs", "_patch")
 
-    def __init__(self, key: str, table: str, statements: list[str], rows: int, patch, backlog: bool = False):
+    def __init__(self, key: str, table: str, statements: list[str], rows: int, patch, backlog: bool = False,
+                 needs: tuple[str, ...] = ()):
         self.key = key              # ログに出す名前。"earthquakes:2026-08" など
         self.table = table
         self.statements = statements
         self.rows = rows            # 送る行数(D1 が数える rows_written とは別物。索引のぶん増える)
         self.backlog = backlog      # 過去分の積み残し。新しいデータより後ろに置き、上限も別にする
+        self.needs = needs          # 先に送れていなければならない単位の key。1 つでも欠けたら、この単位は送らない(db/send.py)
         self._patch = patch
 
     def apply(self, manifest: dict) -> None:
@@ -537,17 +571,84 @@ def _eq_units(tables: dict, manifest: dict, max_rows: int | None) -> list[Unit]:
     return fresh + older
 
 
-def plan(tables: dict, manifest: dict, max_rows: int | None = None) -> list[Unit]:
+UNIT_STATUS_DDL = """CREATE TABLE IF NOT EXISTS source_unit_status (
+  source TEXT NOT NULL, unit TEXT NOT NULL, product TEXT NOT NULL, outcome TEXT NOT NULL,
+  checked_at TEXT NOT NULL, ok_at TEXT NOT NULL, item_count INTEGER, active_json TEXT, note TEXT,
+  PRIMARY KEY (source, unit, product)
+) WITHOUT ROWID;"""
+
+
+def _upsert(table: str, rows: list[dict], clock: str) -> str:
+    """時刻の行。D1 にある行より clock が新しいか同じときだけ上書きする(古い実行が遅れて着いても巻き戻さない)。
+
+    例外は、時計の狂った実行が未来の時刻を書いてしまったとき(1 日より先)。守ると二度と直せないので上書きする。
+    """
+    cols, keys = COLUMNS[table], KEYS[table]
+    empty = {"checked_at", "ok_at"} if table == "source_unit_status" else set()   # NOT NULL の列は '' のまま送る
+    vals = ",\n".join("(" + ", ".join("''" if c in empty and not r[c] else _lit(c, r[c]) for c in cols) + ")" for r in rows)
+    sets = ", ".join(f"{c} = excluded.{c}" for c in cols if c not in keys)
+    return (f"INSERT INTO {table} ({', '.join(cols)}) VALUES\n{vals}\nON CONFLICT ({', '.join(keys)}) DO UPDATE SET {sets}\n"
+            f"WHERE coalesce(excluded.{clock}, '') >= coalesce({table}.{clock}, '')\n"
+            f"   OR {table}.{clock} > strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now', '+1 day');")
+
+
+def _status_unit(key: str, sources: list[str], tables: dict, manifest: dict, needs: tuple[str, ...]) -> Unit:
+    old = manifest.get("source_status") or {}
+    rows = {s: tables["source_status"][(s,)] for s in sources if (s,) in (tables.get("source_status") or {})}
+    now = {s: _hash(r) for s, r in rows.items()}
+    pick = [r for s, r in rows.items() if old.get(s) != now[s]]
+
+    def patch(m: dict) -> None:
+        m.setdefault("source_status", {}).update(now)
+
+    return Unit(key, "source_status", [_upsert("source_status", pick, "last_fetch")] if pick else [], len(pick), patch, needs=needs)
+
+
+def _unit_status_unit(source: str, tables: dict, manifest: dict, needs: tuple[str, ...]) -> Unit:
+    """地区別の記録。**いつも全行を 1 文で**送る(一部だけ新しい・一部だけ無い、を D1 に作らない)。
+
+    先頭で表を作るので、スキーマの当て忘れで送信が止まり続けない。全行そろうまでは何も送らない。
+    """
+    rows = [r for (s, _, _), r in (tables.get("source_unit_status") or {}).items() if s == source]
+    digest = hashlib.sha256("".join(_hash(r) for r in rows).encode()).hexdigest()[:16]
+    send = len(rows) == len(UNIT_SOURCES[source]) and (manifest.get("source_unit_status") or {}).get(source) != digest
+
+    def patch(m: dict) -> None:
+        if send:
+            m.setdefault("source_unit_status", {})[source] = digest
+
+    statements = [UNIT_STATUS_DDL, _upsert("source_unit_status", rows, "checked_at")] if send else []
+    return Unit(f"source_unit_status:{source}", "source_unit_status", statements, len(rows) if send else 0, patch, needs=needs)
+
+
+def plan(tables: dict, manifest: dict, max_rows: int | None = None, unit_status: bool = True) -> list[Unit]:
     """送る単位を、送る順に並べて返す。
 
-    小さい表 → 直近の月の地震 → 過去分の地震(新しい月から)。
-    先頭ほど「新しいデータ」なので、1 日の上限に当たっても鮮度は落ちない。
+    取得元ごとに「データ本体 → その取得元の時刻」。地震(直近の月)まで終わったら地区別の記録、最後に過去分の地震(新しい月から)。
+    時刻は本体が全部送れた後にしか進まないので、途中で止まっても D1 の時刻が中身より新しくならない。
+    地区別の記録を最後にまとめるのは、後から足したこの表の失敗で、ほかの取得元を止めないため。
+    unit_status=False なら地区別の記録を送らない(manifest も触らない)。ほかの表には影響しない。
     """
-    units = [_rowhash_unit("source_status", tables, manifest)]
-    units += [_watermark_unit(t, tables, manifest) for t in APPEND_ORDER]
-    units += [_rowhash_unit(t, tables, manifest) for t in ROWHASH_ORDER if t != "source_status"]
-    units += _eq_units(tables, manifest, max_rows)
-    return units
+    eq = _eq_units(tables, manifest, max_rows)
+    units: list[Unit] = []
+    needs: dict[str, tuple[str, ...]] = {}
+    for source, names in SOURCE_TABLES.items():
+        body: list[Unit] = []
+        for t in names:
+            if t == "earthquakes":
+                body += [u for u in eq if not u.backlog]
+            else:
+                body.append((_watermark_unit if t in WATERMARK else _rowhash_unit)(t, tables, manifest))
+        needs[source] = tuple(u.key for u in body)
+        units += [*body, _status_unit(f"source_status:{source}", [source], tables, manifest, needs[source])]
+    units += [_rowhash_unit(t, tables, manifest) for t in OTHER_TABLES]
+    # SOURCE_TABLES に無い取得元の時刻は、何に依存するか分からないので、新しいデータが全部送れた後に送る。
+    rest = [s for (s,) in tables.get("source_status") or {} if s not in SOURCE_TABLES]
+    if rest:
+        units.append(_status_unit("source_status", rest, tables, manifest, tuple(u.key for u in units)))
+    if unit_status:
+        units += [_unit_status_unit(s, tables, manifest, needs[s]) for s in UNIT_SOURCES]
+    return units + [u for u in eq if u.backlog]
 
 
 def diff(tables: dict, manifest: dict, max_rows: int | None = None) -> tuple[list[str], dict, dict[str, int]]:

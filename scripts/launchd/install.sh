@@ -2,8 +2,8 @@
 # 予備の収集(launchd)を登録する。plist のひな形にこのリポジトリの場所を埋めて ~/Library/LaunchAgents へ置く。
 #   scripts/launchd/install.sh            … 登録(入れ直しも可)
 #   scripts/launchd/install.sh --remove   … 解除
-# **開発に使っている作業ツリーではなく、予備専用の clone から実行する。** 作業ツリーが汚れていると予備は
-# 走らない(持ち主の作業を巻き込まないため)ので、開発用の場所に入れると肝心なときに見送り続ける。
+# **開発に使っている作業ツリーではなく、予備専用の clone から実行する。** 予備は clone 本体に触らないが、
+# 動く入口(scripts/cycle.py)は clone の物なので、書きかけのコードがある場所に入れると、それが動いてしまう。
 set -euo pipefail
 LABEL=com.kazuki.ph_hazards.fallback
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"

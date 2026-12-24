@@ -2,11 +2,33 @@
 from __future__ import annotations
 
 import csv
+import io
 import json
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
+
+
+def write_atomic(path: Path, text: str, sync: bool = False) -> None:
+    """tmp に全部書いてから置き換える。途中で止められても、書きかけのファイルを本来の名前で残さない。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    with tmp.open("w", newline="", encoding="utf-8") as f:
+        f.write(text)
+        if sync:
+            f.flush()
+            os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def _write_csv(path: Path, fields: list[str], rows: list[dict]) -> None:
+    buf = io.StringIO(newline="")
+    w = csv.DictWriter(buf, fieldnames=fields, lineterminator="\n")
+    w.writeheader()
+    w.writerows(rows)
+    write_atomic(path, buf.getvalue())
 
 
 def upsert_csv(path: Path, fields: list[str], rows: list[dict], key: list[str], sort: list[str]) -> int:
@@ -24,12 +46,7 @@ def upsert_csv(path: Path, fields: list[str], rows: list[dict], key: list[str], 
             existing[k] = new
             changed += 1
     if changed:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        ordered = sorted(existing.values(), key=lambda r: tuple(r[s] for s in sort))
-        with path.open("w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=fields, lineterminator="\n")
-            w.writeheader()
-            w.writerows(ordered)
+        _write_csv(path, fields, sorted(existing.values(), key=lambda r: tuple(r[s] for s in sort)))
     return changed
 
 
@@ -43,10 +60,8 @@ def append_jsonl(path: Path, items: list[dict], id_field: str) -> int:
                     seen.add(json.loads(line)[id_field])
     fresh = [i for i in items if i[id_field] not in seen]
     if fresh:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as f:
-            for i in fresh:
-                f.write(json.dumps(i, ensure_ascii=False, sort_keys=True) + "\n")
+        old = path.read_text(encoding="utf-8") if path.exists() else ""
+        write_atomic(path, old + "".join(json.dumps(i, ensure_ascii=False, sort_keys=True) + "\n" for i in fresh))
     return len(fresh)
 
 
@@ -66,9 +81,5 @@ def replace_csv(path: Path, fields: list[str], rows: list[dict], sort: list[str]
         return 0, True
     old_keys = {tuple(r.items()) for r in old}
     changed = sum(1 for r in new if tuple(r.items()) not in old_keys) + max(0, len(old) - len(new))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=fields, lineterminator="\n")
-        w.writeheader()
-        w.writerows(new)
+    _write_csv(path, fields, new)
     return changed, True
