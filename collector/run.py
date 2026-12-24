@@ -281,21 +281,38 @@ def save_tcb(page: str, now: datetime, stored: list[dict] | None = None,
     return len(snaps), n
 
 
-SIGNAL_LINE = "[pagasa-tcb] ★ シグナル {n} 行を解析(書式は実物未確認 — docs/sources/pagasa-tcb.md を見て突き合わせる)"
+SIGNAL_LINE = "[pagasa-tcb] ★ シグナル {n} 行を解析(段階の番号の取り方は docs/sources/pagasa-tcb.md)"
+UNREAD_LINE = "[pagasa-tcb] ★ シグナルの欄を読み切れない公報 {n} 件(docs/sources/pagasa-tcb.md を見て書式を突き合わせる)"
 
 
 def signal_watch(stored: list[dict], state: dict, now: datetime) -> tuple[int, bool]:
     """新しく足した公報のシグナルの行数と、「シグナルを見たのが初めてか」を返す。
 
-    シグナルの読み方(collector/tcb_parse.py)は実物で確かめていない。行が出たら目に付く 1 行を出し、
-    **初めて出た回だけ**赤くする(state の signals_seen_first に時刻を残す。2 回目からは緑のまま)。
+    行が出たら目に付く 1 行を出し、**初めて出た回だけ**赤くする(state の signals_seen_first に時刻を残す。2 回目からは緑のまま)。
+    番号の見出しのタグ(signal_html)が残る初めての公報を、人が突き合わせるため。
     """
-    n = sum(len(tcb_parse.parse(pagasa_tcb.clean_text(r["text"]))["signals"]) for r in stored)
+    n = sum(len(_parse_tcb(r)["signals"]) for r in stored)
     if not n:
         return 0, False
     first = not state.get("signals_seen_first")
     if first:
         state["signals_seen_first"] = now.isoformat()
+    return n, first
+
+
+def _parse_tcb(r: dict) -> dict:
+    return tcb_parse.parse(pagasa_tcb.clean_text(r["text"]), signal_html=r.get("signal_html"))
+
+
+def signal_unread(stored: list[dict], state: dict, now: datetime) -> tuple[int, bool]:
+    """新しく足した公報のうちシグナルの欄を読み切れなかった数と、「それが初めてか」。初めての回だけ赤くする(signals_unread_first)。
+
+    行が 0 のまま黙って緑で通ると、書式が変わったことに気付けない(2026-10 の Rosal がそうだった)。
+    """
+    n = sum(_parse_tcb(r)["signal_status"]["status"] in ("partial", "unreadable") for r in stored)
+    first = bool(n) and not state.get("signals_unread_first")
+    if first:
+        state["signals_unread_first"] = now.isoformat()
     return n, first
 
 
@@ -314,14 +331,18 @@ def run_tcb(now, force) -> tuple[bool, str]:
     first = False
     try:
         signals, first = signal_watch(stored, state, now)
+        unread, first_unread = signal_unread(stored, state, now)
     except Exception as e:  # noqa: BLE001 — 解析の失敗で公報の保存を止めない(本文は残っている)
         print(f"[{key}] ★ シグナルの解析に失敗: {e!r}(docs/sources/pagasa-tcb.md)")
-        signals = 0
+        signals, unread, first_unread = 0, 0, False
     if signals:
         print(SIGNAL_LINE.format(n=signals))
         note += f"、シグナル {signals} 行{'(初めて。書式を突き合わせる)' if first else ''}"
+    if unread:
+        print(UNREAD_LINE.format(n=unread))
+        note += f"、シグナルを読み切れない公報 {unread} 件"
     _finish(key, state, now, resp, ok, note, fresh > 0)
-    return ok and not first, note
+    return ok and not first and not first_unread, note
 
 
 def run_ffws(now, force) -> tuple[bool, str]:

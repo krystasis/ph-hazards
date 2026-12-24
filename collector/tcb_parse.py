@@ -10,8 +10,8 @@ par_status(PAR = フィリピン責任領域)の決め方。上から順に最�
 3. 中心の位置の文がある(PAGASA は領域の外の位置に必ず「(OUTSIDE PAR)」を付ける)→ `inside`
 4. それ以外 → `unknown`
 
-シグナル(Tropical Cyclone Wind Signal)の読み方は `parse_signals` の説明。**実物ではまだ確かめていない**
-(2026-09 の Queenie は全公報が「No Tropical Cyclone Wind Signal」)。
+シグナル(Tropical Cyclone Wind Signal)の読み方は `read_signals` の説明。2026-10 の Rosal(16 公報)の実物で確かめた。
+実物の本文は「Tropical Cyclone Wind Signal no.」で切れていて**段階の番号が文字に無い**ので、風速の範囲から決める。
 """
 from __future__ import annotations
 
@@ -124,7 +124,8 @@ def not_bulletin(a: dict) -> str | None:
     return f"公報の題・発表時刻が無い({' / '.join(missing)})" if missing else None
 
 
-def parse(text: str, gaz: Gazetteer | None = None) -> dict:
+def parse(text: str, gaz: Gazetteer | None = None, signal_html: list[str] | None = None) -> dict:
+    """signal_html は収集のときに残した、番号の無い見出しのまわりのタグ(pagasa_tcb.signal_heads)。無ければ本文だけで読む。"""
     text = clean_text(text)
     out: dict = {k: None for k in ("name", "category", "issued_at", "next_advisory_at", "headline", "par_status",
                                    "center_text", "center_lat", "center_lon", "movement", "max_wind_kmh", "gust_kmh",
@@ -175,16 +176,28 @@ def parse(text: str, gaz: Gazetteer | None = None) -> dict:
     out["par_status"] = par_status(out["headline"], out["center_text"], out["outlook_text"])
     signal_text = _between(text, "Wind Signal", (_CLOSING,))
     out["signal_text"] = signal_text
-    out["signals"] = parse_signals(signal_text or "", gaz)
+    out["signals"], out["signal_status"] = read_signals(signal_text or "", gaz, signal_html)
     return out
 
 
 # ---------------------------------------------------------------- シグナル
 
-_SIGNAL = re.compile(r"(?:\bTCWS|\bWind\s+Signal|\bSignal)\s*(?:No\.?|Number|#)\s*(\d)\b", re.I)
+# 段の見出し。行の頭にある物だけ(説明文の中の「signal no. 2」を見出しにしない)。番号は無いことがある(実物はすべて無い)。
+_SIGNAL = re.compile(r"^[ \t]*(?:Tropical\s+Cyclone\s+)?(?:TCWS|Wind\s+Signal|Signal)[ \t]*(?:No\b\.?|Number\b|#)"
+                     r"(?:\s*([1-5])\b(?!\s*[-–]))?", re.I | re.M)
+_NO_SIGNAL = re.compile(r"No Tropical Cyclone Wind Signal", re.I)
+# PAGASA の段階の定義(km/h)。上限の None は「185 以上」。ここに無い範囲からは段階を決めない。
+WIND_RANGES = {(39, 61): 1, (62, 88): 2, (89, 117): 3, (118, 184): 4, (185, None): 5}
+_KMH = r"\s*(?:km/h|kph)"
+_RANGE = re.compile(rf"(\d+)(?:{_KMH})?\s*(?:-|–|(?:and\s+)?up\s+to|to)\s*(\d+){_KMH}", re.I)
+_OPEN = re.compile(rf"(?:(?:greater|more|higher)\s+than|at\s+least|exceeding)\s+(\d+){_KMH}"
+                   rf"|(\d+){_KMH}\s+(?:or|and)\s+(?:higher|greater|above|more|stronger)", re.I)
+_IMG_ATTR = re.compile(r"""\b(?:src|alt|title)\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
+_IMG_NUMBER = re.compile(r"(?:signal|tcws)[\s_-]*(?:no\.?)?[\s_-]*([1-5])(?!\d)", re.I)
 _ISLAND_HEAD = re.compile(r"(?:^|\n|(?<=\s))(Luzon|Visayas|Mindanao)\s*(?::|\n|$)", re.I)
 # 地域の塊の後に並ぶ説明の欄(Wind threat など)。ここから先は場所ではない。
-_DESCRIPTOR = re.compile(r"\b(Wind threat|Warning lead time|Range of wind speeds|Potential impacts?|Beaufort)\b", re.I)
+_DESCRIPTOR = re.compile(r"\b(Meteorological Condition|Impact of the Wind|Precautionary Measures|What To Do|"
+                         r"Wind threat|Warning lead time|Range of wind speeds|Potential impacts?|Beaufort)\b", re.I)
 _PORTION = re.compile(
     r"^(?:the\s+)?(?P<dir>(?:extreme\s+|central\s+|mainland\s+)?"
     r"(?:(?:north|south|east|west|central|north-?eastern|north-?western|south-?eastern|south-?western|"
@@ -199,10 +212,12 @@ ISLAND_GROUPS = {
     "ticaoisland": "Masbate", "siargaoisland": "Surigao del Norte", "siargaoislands": "Surigao del Norte",
     "bucasgrandeislands": "Surigao del Norte", "caluyaislands": "Antique", "cuyo": "Palawan",
 }
+# 島々がまるごと 1 つの町に入る物 → その町。その町の行として引けるように city_code を付ける。
+ISLAND_TOWNS = {"babuyanislands": "Calayan"}   # Fuga(Aparri)だけは別の町。括弧の中に名前が出れば aliases.json で当たる
 
 
 def _split_top(s: str) -> list[str]:
-    """括弧の外のコンマ・セミコロン・「and」で区切る。「northern and central portions」の and は区切らない。"""
+    """括弧の外のコンマ・セミコロン・「and」・「including」で区切る。「northern and central portions」の and は区切らない。"""
     parts, depth, buf, i = [], 0, "", 0
     while i < len(s):
         ch = s[i]
@@ -215,7 +230,7 @@ def _split_top(s: str) -> list[str]:
                 parts.append(buf)
                 buf, i = "", i + 1
                 continue
-            m = re.match(r"\s+and\s+(?=the\s|[A-Z])", s[i:])
+            m = re.match(r"\s+(?:and|including)\s+(?=the\s|[A-Z])", s[i:])
             if m:
                 parts.append(buf)
                 buf, i = "", i + m.end()
@@ -244,27 +259,78 @@ def _province(name: str, g: Gazetteer):
     return (p, p.code) if p else (None, None)
 
 
-def parse_signals(section: str, gaz: Gazetteer | None = None) -> list[dict]:
-    """「Wind Signal」の欄 → [{signal, area, area_kind, province_code, city_code}]。
+def wind_level(block: str) -> tuple[int | None, str]:
+    """段の説明にある風速の範囲 → (段階, 「39-61」のような範囲)。定義の表と端の値が両方とも一致するときだけ段階を返す。
 
-    前提にしている書式(PAGASA が公表している TCB の書式から。**実物では未確認**):
-    - 「TCWS No. N」「Wind Signal No. N」「Signal No. N」のどれかの後に、その段階の地域が並ぶ。
-      「Luzon」「Visayas」「Mindanao」の島の見出しは読み飛ばす。「Wind threat」などの説明の欄からは場所として読まない。
-    - 地域はコンマと「and」で区切る。1 つずつ:
+    実物の書き方は「Winds of 39-61 km/h」「Winds of greater than 62 km/h and up to 88 km/h」。
+    範囲が無い・2 種類以上ある・表に無いときは段階を None にする(近い段階に寄せない)。
+    """
+    found = {(int(m.group(1)), int(m.group(2))) for m in _RANGE.finditer(block)}
+    found |= {(int(m.group(1) or m.group(2)), None) for m in _OPEN.finditer(_RANGE.sub(" ", block))}
+    text = ", ".join(f"{a}-{b}" if b else f"{a}+" for a, b in sorted(found, key=lambda r: (r[0], r[1] or 0)))
+    return (WIND_RANGES.get(next(iter(found))) if len(found) == 1 else None), text
+
+
+def image_level(fragment: str) -> int | None:
+    """見出しのまわりのタグ → 画像の名前・説明(src / alt / title)に書かれた段階。1 つに決まらなければ None。
+
+    番号が画像で出ているという推測に備えた物で、**実物の HTML では未確認**(pagasa_tcb.signal_heads)。
+    """
+    got = {int(n) for tag in re.findall(r"<img\b[^>]*>", fragment, re.I) for a in _IMG_ATTR.findall(tag)
+           for n in _IMG_NUMBER.findall(a[0] or a[1])}
+    return got.pop() if len(got) == 1 else None
+
+
+def _level(printed: str | None, block: str, fragment: str) -> tuple[int | None, str | None, str]:
+    """1 段の (段階, 決め方, 風速の範囲)。決め方は printed(本文の番号)/ image(画像の名前)/ wind_range(風速の範囲)。"""
+    by_wind, wind = wind_level(block)
+    if printed:
+        return int(printed), "printed", wind
+    if (img := image_level(fragment)):
+        # 画像と風速が食い違うなら、どちらも信用しない
+        return (None, None, wind) if by_wind and by_wind != img else (img, "image", wind)
+    return by_wind, "wind_range" if by_wind else None, wind
+
+
+def parse_signals(section: str, gaz: Gazetteer | None = None) -> list[dict]:
+    return read_signals(section, gaz)[0]
+
+
+def read_signals(section: str, gaz: Gazetteer | None = None, signal_html: list[str] | None = None) -> tuple[list[dict], dict]:
+    """「Wind Signal」の欄 → ([{signal, area, area_kind, province_code, city_code}], 読めたかどうか)。
+
+    2 つ目は {status, basis, blocks, blocks_read, unplaced, detail}。**行が 0 のときに「シグナルなし」と「読めない」を分ける**ための物:
+    - status: none = 公報が「No Tropical Cyclone Wind Signal」と明示 / read = 全部の段の段階と地域が読め、全部の地域が場所に当たった /
+      partial = 一部だけ / unreadable = 段はあるのに 1 つも読めない、または欄が無い・知らない書き方
+    - basis: 段階の決め方(printed / image / wind_range。混ざれば mixed)。detail は段ごとの {signal, basis, wind, areas}
+    - unplaced: 市町にも州にも当たらなかった地域の数
+
+    書式(2026-10 の Rosal の実物。「TCWS No. N」と番号が文字で出る書き方は手で作った例だけ):
+    - 行頭の「Tropical Cyclone Wind Signal no.」の後に「Affected Areas」、その段階の地域が並ぶ。
+      「Luzon」「Visayas」「Mindanao」の島の見出しと、地域が無い印の「-」は読み飛ばす。「Meteorological Condition」などの説明の欄からは場所として読まない。
+    - 段階は本文の番号 → 見出しの画像 → 風速の範囲の順で決める(`_level`)。決まらない段の地域は行にしない。
+    - 地域はコンマと「and」「including」で区切る。1 つずつ:
       - 州名 → area_kind=province(Metro Manila は地域コード 1300000000 を province_code に入れる)
       - 「the northern portion of X (Town1, Town2)」→ area_kind=portion の行(province_code=X)と、
         括弧の中の町ごとに area_kind=city の行(X を手がかりに市町コードを当てる)
       - 「the rest of X」→ area_kind=portion の行(province_code=X)。**X のうち、より高い段階に名前が出ていない町すべて**の意味
-      - 「Babuyan Islands」などの島々 → area_kind=portion、province_code は属する州(ISLAND_GROUPS)
+      - 「Babuyan Islands」などの島々 → area_kind=portion、province_code は属する州(ISLAND_GROUPS)。
+        1 つの町に収まる島々(ISLAND_TOWNS)は city_code も付ける。
+        「the rest of <島々>」は**州の残り全部ではない**ので province_code を空にする(上の「the rest of X」と取り違えないように)
       - 州でない名前 → 市町として全国で一意なら area_kind=city。当たらなければ area_kind=portion でコードは空
     - 同じ段階に同じ名前が 2 回出たら、2 回目以降は「, 州名」を付けて主キー (sha, signal, area) を分ける。
     """
-    if not section or re.search(r"No Tropical Cyclone Wind Signal", section, re.I):
-        return []
-    g = gaz or load_gazetteer()
     marks = list(_SIGNAL.finditer(section))
+    if not marks:
+        status = "none" if _NO_SIGNAL.search(section) else "unreadable"
+        return [], {"status": status, "basis": None, "blocks": 0, "blocks_read": 0, "unplaced": 0, "detail": []}
+    g = gaz or load_gazetteer()
+    # 残したタグは番号の無い見出しの分だけ。数が合わなければ、どれがどの段か言えないので使わない。
+    bare = [m for m in marks if not m.group(1)]
+    fragments = dict(zip((m.start() for m in bare), signal_html)) if signal_html and len(signal_html) == len(bare) else {}
     out: list[dict] = []
     seen: set[tuple] = set()
+    detail: list[dict] = []
 
     def add(sig: int, area: str, kind: str, prov: str | None, city: str | None, prov_name: str = "") -> None:
         key = (sig, area)
@@ -277,44 +343,70 @@ def parse_signals(section: str, gaz: Gazetteer | None = None) -> list[dict]:
         out.append({"signal": sig, "area": area, "area_kind": kind, "province_code": prov, "city_code": city})
 
     for i, m in enumerate(marks):
-        sig = int(m.group(1))
         block = section[m.end(): marks[i + 1].start() if i + 1 < len(marks) else len(section)]
-        if (d := _DESCRIPTOR.search(block)):
-            block = block[: d.start()]
-        block = _ISLAND_HEAD.sub(", ", block)
-        block = re.sub(r"\s+", " ", block).strip(" :,-–")
-        for item in _split_top(block):
-            item = re.sub(r"^and\s+", "", item, flags=re.I).strip()
-            paren = re.search(r"\((.*)\)\s*$", item)
-            head = item[: paren.start()].strip() if paren else item
-            pm, rm = _PORTION.match(head), _REST.match(head)
-            if pm or rm:
-                pname = (pm or rm).group("prov").strip()
-                place, pcode = _province(pname, g)
-                if not pcode and (isl := ISLAND_GROUPS.get(_key(pname))):
-                    place, pcode = _province(isl, g)
-                add(sig, head, "portion", pcode, None)
-                if paren:
-                    for t in _towns(paren.group(1)):
-                        c = g.city(t, province=place) if place else g.city(t)
-                        add(sig, t, "city", c.province_code if c else pcode, c.code if c else None,
-                            place.name if place else pname)
-                continue
-            place, pcode = _province(head, g)
-            if pcode:
-                add(sig, head, "province", pcode, None)
-                if paren:   # 「Cagayan (Santa Ana, Gonzaga)」のような書き方も町として拾う
-                    for t in _towns(paren.group(1)):
-                        c = g.city(t, province=place) if place else None
-                        add(sig, t, "city", c.province_code if c else pcode, c.code if c else None, head)
-                continue
-            if (isl := ISLAND_GROUPS.get(_key(head))):
-                _, pcode = _province(isl, g)
-                add(sig, head, "portion", pcode, None)
-                continue
-            c = g.city(head)
-            if c:
-                add(sig, head, "city", c.province_code, c.code)
+        sig, basis, wind = _level(m.group(1), block, fragments.get(m.start(), ""))
+        before = len(out)
+        if sig:
+            _read_areas(block, sig, g, add)
+        detail.append({"signal": sig, "basis": basis, "wind": wind, "areas": len(out) - before})
+    read = sum(1 for d in detail if d["areas"])
+    unplaced = sum(1 for r in out if not r["city_code"] and (r["area_kind"] == "city" or not r["province_code"]))
+    bases = {d["basis"] for d in detail if d["basis"]}
+    status = "unreadable" if not read else "read" if read == len(detail) and not unplaced else "partial"
+    return out, {"status": status, "basis": bases.pop() if len(bases) == 1 else "mixed" if bases else None,
+                 "blocks": len(detail), "blocks_read": read, "unplaced": unplaced, "detail": detail}
+
+
+def _read_areas(block: str, sig: int, g: Gazetteer, add) -> None:
+    """1 段の地域を読んで add(段階, 名前, 種類, 州, 市町) に渡す。書式は read_signals の説明。"""
+    if (d := _DESCRIPTOR.search(block)):
+        block = block[: d.start()]
+    block = re.sub(r"^\s*Affected Areas\b", "", block, flags=re.I)
+    block = _ISLAND_HEAD.sub(", ", block)
+    block = re.sub(r"\s+", " ", block).strip(" :,-–")
+    for item in _split_top(block):
+        item = re.sub(r"^and\s+", "", item, flags=re.I).strip()
+        if not item.strip("-– "):   # 「Visayas -」= その島には地域が無い
+            continue
+        paren = re.search(r"\((.*)\)\s*$", item)
+        head = item[: paren.start()].strip() if paren else item
+        pm, rm = _PORTION.match(head), _REST.match(head)
+        if pm or rm:
+            pname = (pm or rm).group("prov").strip()
+            place, pcode = _province(pname, g)
+            town = None
+            if not pcode and (isl := ISLAND_GROUPS.get(_key(pname))):
+                place, pcode = _province(isl, g)
+                town = _island_town(pname, place, g)
+                add(sig, head, "portion", None if rm else pcode, town)
             else:
-                add(sig, item, "portion", None, None)
-    return out
+                add(sig, head, "portion", pcode, None)
+            if paren:
+                for t in _towns(paren.group(1)):
+                    c = g.city(t, province=place) if place else g.city(t)
+                    add(sig, t, "city", c.province_code if c else pcode, c.code if c else None,
+                        place.name if place else pname)
+            continue
+        place, pcode = _province(head, g)
+        if pcode:
+            add(sig, head, "province", pcode, None)
+            if paren:   # 「Cagayan (Santa Ana, Gonzaga)」のような書き方も町として拾う
+                for t in _towns(paren.group(1)):
+                    c = g.city(t, province=place) if place else None
+                    add(sig, t, "city", c.province_code if c else pcode, c.code if c else None, head)
+            continue
+        if (isl := ISLAND_GROUPS.get(_key(head))):
+            place, pcode = _province(isl, g)
+            add(sig, head, "portion", pcode, _island_town(head, place, g))
+            continue
+        c = g.city(head)
+        if c:
+            add(sig, head, "city", c.province_code, c.code)
+        else:
+            add(sig, item, "portion", None, None)
+
+
+def _island_town(name: str, province, g: Gazetteer) -> str | None:
+    town = ISLAND_TOWNS.get(_key(name))
+    c = g.city(town, province=province) if town else None
+    return c.code if c else None

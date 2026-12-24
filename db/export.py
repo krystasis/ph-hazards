@@ -58,6 +58,7 @@ COLUMNS = {
                            "center_lat", "center_lon", "movement", "max_wind_kmh", "gust_kmh", "land_hazards_text",
                            "coastal_text", "forecast_json"],
     "cyclone_signals": ["sha", "signal", "area", "area_kind", "province_code", "city_code"],
+    "cyclone_signal_status": ["sha", "status", "basis", "blocks", "blocks_read", "unplaced", "detail_json"],
     "source_status": ["source", "last_ok", "last_fetch", "note"],
     "source_unit_status": ["source", "unit", "product", "outcome", "checked_at", "ok_at", "item_count", "active_json", "note"],
 }
@@ -71,12 +72,14 @@ KEYS = {
     "daily_quake_counts": ["day"], "regional_outlook": ["region", "issued_at", "day_index"],
     "province_outlook": ["province_code", "issued_at", "day_index"],
     "cyclone_advisories": ["sha"], "cyclone_signals": ["sha", "signal", "area"],
+    "cyclone_signal_status": ["sha"],
 }
 NUMERIC = {"lat", "lon", "depth_km", "mag", "distance_km", "total", "m4_plus", "max_mag", "radius_km", "years",
            "n_m3", "n_m4", "n_m5", "m4_per_year", "p30_m4", "p365_m4", "rwl_m", "dev_24h_m",
            "nhwl_m", "dev_nhwl_m", "rule_curve_m", "dev_rule_curve_m", "wl_m", "alert_m", "alarm_m", "critical_m",
            "alert_level", "year", "n", "lt3", "m3", "m4", "m5", "latest_30d", "latest_30d_max", "day_index", "tmin", "tmax",
-           "center_lat", "center_lon", "max_wind_kmh", "gust_kmh", "signal", "n_towns", "item_count"}
+           "center_lat", "center_lon", "max_wind_kmh", "gust_kmh", "signal", "n_towns", "item_count",
+           "blocks", "blocks_read", "unplaced"}
 
 # 追記しかされない表は、行ごとのハッシュを持たずに「どこまで送ったか」だけ覚える(manifest を小さく保つ)。
 WATERMARK = {"river_levels": "time_pht", "cyclone_bulletins": "fetched_utc", "advisories": None, "advisory_cities": None,
@@ -86,7 +89,7 @@ WATERMARK = {"river_levels": "time_pht", "cyclone_bulletins": "fetched_utc", "ad
 # 取得元・表を足したらここにも足す(tests/test_unit_status.py が漏れを見つける)。
 SOURCE_TABLES = {
     REGIONAL: ("advisories", "advisory_cities", "advisory_summary", "regional_outlook", "province_outlook"),
-    "pagasa-tcb": ("cyclone_bulletins", "cyclone_advisories", "cyclone_signals"),
+    "pagasa-tcb": ("cyclone_bulletins", "cyclone_advisories", "cyclone_signals", "cyclone_signal_status"),
     "pagasa-ffws": ("river_levels",),
     "pagasa-flood": ("dam_levels", "flood_watch"),
     "phivolcs-volcano": ("volcano_alert",),
@@ -96,8 +99,13 @@ SOURCE_TABLES = {
 OTHER_TABLES = ("hazard_susceptibility",)   # 定期の取得元を持たない表
 UNIT_SOURCES = {REGIONAL: [(u, p) for u in REGIONS for p in PRODUCTS]}   # 地区別の記録を持つ取得元と、そろっているべき行
 # 集計の表は、元の地震の付け替え(aliases.json の追加など)で行が消えることがある。manifest にあって今回無い行は D1 からも消す。
-# 台風の 2 表も、解析の直しで行が消えることがある(シグナルの読み違いを直したときなど)。
-DELETE_GONE = {"city_quake_years", "city_quake_bands", "city_quake_months", "cyclone_advisories", "cyclone_signals"}
+# 台風の 3 表も、解析の直しで行が消えることがある(シグナルの読み違いを直したときなど)。
+DELETE_GONE = {"city_quake_years", "city_quake_bands", "city_quake_months", "cyclone_advisories", "cyclone_signals",
+               "cyclone_signal_status"}
+# 送る単位の先頭で自分で作る表。スキーマを手で当てる前でも送信が止まらないように(db/schema.sql と同じ形に保つ。tests/test_tcb.py)。
+SELF_MADE = {"cyclone_signal_status": """CREATE TABLE IF NOT EXISTS cyclone_signal_status (
+  sha TEXT PRIMARY KEY, status TEXT NOT NULL, basis TEXT, blocks INTEGER, blocks_read INTEGER, unplaced INTEGER, detail_json TEXT
+) WITHOUT ROWID;"""}
 MONTHS_KEPT = 24   # city_quake_months は最新の地震の月から数えて 24 か月ぶんだけ持つ
 BANDS_DAYS = 30    # city_quake_bands.latest_30d の窓
 RECENT_MONTHS = 2  # 地震は直近 2 か月だけ行ごとに比べ、それより古い月は月の要約で比べる
@@ -476,7 +484,7 @@ def advisory_summary(adv: dict, codes: dict[str, str], seen: str, gaz=None) -> d
 
 
 def cyclone_tables(data: Path, t: dict) -> None:
-    """data/tcb → cyclone_advisories / cyclone_signals。
+    """data/tcb → cyclone_advisories / cyclone_signals / cyclone_signal_status。
 
     本文が同じ公報(月をまたいで取り直した物など)は、先に取れた行の sha だけを使う。
     """
@@ -487,7 +495,7 @@ def cyclone_tables(data: Path, t: dict) -> None:
         if text in seen:
             continue
         seen.add(text)
-        a = parse_tcb(text)
+        a = parse_tcb(text, signal_html=r.get("signal_html"))
         sha = r["sha"]
         row = {c: _s(a.get(c)) for c in COLUMNS["cyclone_advisories"] if c not in ("sha", "forecast_json")}
         row["sha"] = sha
@@ -497,6 +505,10 @@ def cyclone_tables(data: Path, t: dict) -> None:
             srow = {"sha": sha, "signal": str(sg["signal"]), "area": sg["area"], "area_kind": sg["area_kind"],
                     "province_code": sg["province_code"] or "", "city_code": sg["city_code"] or ""}
             t["cyclone_signals"][(sha, srow["signal"], srow["area"])] = srow
+        st = a["signal_status"]
+        t["cyclone_signal_status"][(sha,)] = {
+            "sha": sha, **{c: _s(st[c]) for c in ("status", "basis", "blocks", "blocks_read", "unplaced")},
+            "detail_json": json.dumps(st["detail"], ensure_ascii=False) if st["detail"] else ""}
 
 
 def outlook_place(name: str, gaz=None) -> str:
@@ -723,6 +735,8 @@ def _rowhash_unit(table: str, tables: dict, manifest: dict) -> Unit:
         gone = [k for k in old if not k.startswith("_") and k not in now and not (since and k.split("|")[-1] < since)]
         _delete_keys(table, gone, statements)
     _emit(table, pick, statements)
+    if statements and table in SELF_MADE:
+        statements.insert(0, SELF_MADE[table])
 
     def patch(m: dict) -> None:
         m[table] = now

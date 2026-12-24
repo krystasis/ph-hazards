@@ -45,18 +45,32 @@
   2026-09-24 23:00 の公報は経度が「132. °E」と書かれている(132.0 として読む)。2026-09-26 11:00 の公報は陸の欄に沿岸の文が
   そのまま入っている(PAGASA 側の書き間違い。直さずに残す)。
 
-### シグナル(`cyclone_signals`)— **実物では未確認**
-Queenie は全公報が「No Tropical Cyclone Wind Signal」だったので、シグナルの出た実物をまだ見ていない。
-読み方は PAGASA が公表している TCB の書式から作り、手で作った欄(`tests/fixtures/pagasa_tcb_signals_SYNTHETIC.txt`)でだけ確かめた。
-**シグナルの出た最初の公報で、必ず実物と突き合わせる**(ページの表の組み方によっては文字の並びが想定と違う)。
-- 見張り: 新しく足した公報でシグナルの行が 1 つでも読めたら、収集の出力に「[pagasa-tcb] ★ シグナル N 行を解析…」が出る。**初めての回だけ**その実行が 0 以外で終わり(Actions が赤くなる)、`state/pagasa-tcb.json` の `signals_seen_first` に時刻が残る(以後は緑。`collector/run.py` の `signal_watch`)。
-- 「TCWS No. N」「Wind Signal No. N」「Signal No. N」の後に、その段階の地域が並ぶと想定。「Luzon / Visayas / Mindanao」の見出しは読み飛ばし、
-  「Wind threat / Warning lead time / Range of wind speeds / Potential impacts」から後ろは場所として読まない。
-- 地域は括弧の外のコンマと「and」で区切る(「the northern and central portions of」の and は区切らない)。
+### シグナル(`cyclone_signals` / `cyclone_signal_status`)
+Queenie は全公報が「No Tropical Cyclone Wind Signal」。初めてシグナルが出たのは 2026-10 の Rosal(17 公報のうち 16、10-20 11:00〜10-24 05:00)で、
+読み方はこの実物で確かめた(`tests/fixtures/pagasa_tcb_rosal_signals.txt`)。
+- 実物の欄の並び: 「(Areas with TCWS)」→ 段ごとに「Tropical Cyclone Wind Signal no.」「Affected Areas」、Luzon / Visayas / Mindanao と地域
+  (無い島は「-」)、「Meteorological Condition」(風速の範囲)、「Impact of the Wind」「Precautionary Measures」「What To Do」。強い段が先。
+- **見出しに段階の番号が無い**(「no.」で切れる)。番号は画像で出ていて、本文にするときにタグごと落ちたと見られるが、元の HTML を残していないので未確認。
+- 段階は次の順で決め、どれで決めたかを `basis` に残す:
+  1. `printed` — 本文の番号(「TCWS No. 3」など。実物ではまだ見ていない)
+  2. `image` — 見出しの画像の src / alt / title の番号(「tcws_2」など。**推測に備えた物で未確認**)。風速から決めた段階と食い違えば読まない
+  3. `wind_range` — 風速の範囲。PAGASA の定義(1: 39–61、2: 62–88、3: 89–117、4: 118–184、5: 185 以上 km/h)と両端が一致するときだけ。
+     「greater than 62 km/h and up to 88 km/h」は 62–88 と読む。一致しなければ段階なし(近い段階に寄せない)
+- これからの公報は、番号の無い見出しの前後のタグを `signal_html`(段ごとに 1 つ)として jsonl に残す。本文と `sha` には混ぜない。
+  **次にシグナルが出たら、これで番号の出し方を確かめる。**
+- `cyclone_signal_status`(1 公報 1 行)が、行が 0 のときの「シグナルなし」と「読めない」を分ける: `none`(公報が「No …」と明示)/ `read` /
+  `partial`(読めない段か、場所に当たらない名前がある)/ `unreadable`。**「シグナルなし」と言ってよいのは `none` だけ。**
+- 見張り(`collector/run.py`): 新しい公報でシグナルの行が読めたら「[pagasa-tcb] ★ シグナル N 行を解析…」、読み切れなければ
+  「★ シグナルの欄を読み切れない公報 N 件」が出る。どちらも**初めての回だけ**その実行が 0 以外で終わり、`state/pagasa-tcb.json` の
+  `signals_seen_first` / `signals_unread_first` に時刻が残る(以後は緑)。
+- 地域は括弧の外のコンマと「and」「including」で区切る(「the northern and central portions of」の and は区切らない)。
   - 州名 → `province`(Metro Manila は province_code に地域コード 1300000000。province_outlook と同じ)
   - 「the northern portion of X (Town1, Town2)」→ X の `portion` の行 + 括弧の中の町ごとに `city` の行(X の中で市町コードを当てる)
   - 「the rest of X」→ X の `portion` の行。意味は「X のうち、より高い段階に名前が出ていない町すべて」
-  - 「Babuyan Islands」「Polillo Islands」などの島々 → 属する州の `portion`(`ISLAND_GROUPS` に手で持つ)
+  - 「Babuyan Islands」「Polillo Islands」などの島々 → 属する州の `portion`(`ISLAND_GROUPS` に手で持つ)。Babuyan Islands は 1 つの町(Calayan)に
+    収まるので `city_code` も付ける(`ISLAND_TOWNS`。Fuga だけは Aparri)。括弧の中の「Babuyan Is.」「Camiguin Is.」などは `places/aliases.json`
+  - 「The rest of Babuyan Islands」→ `portion` で **`province_code` は空**(州の残り全部ではない。下の「the rest of」の決まりに掛けない)
+  - 「mainland Cagayan」→ `province`(Calayan も含む形になる。実物では Babuyan Islands がいつも同じか強い段階で一緒に出ている)
   - 州でない名前 → 全国で一意な市町なら `city`。当たらなければ `portion` でコードは空
 - 市町ページでの段階 = その公報の「city_code が一致する行」「province_code が一致する `province` の行」
   「province_code が一致し area が "the rest of" で始まる `portion` の行」の signal の最大。

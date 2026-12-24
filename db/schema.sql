@@ -196,18 +196,33 @@ CREATE TABLE IF NOT EXISTS cyclone_advisories (
 );
 CREATE INDEX IF NOT EXISTS cyca_issued ON cyclone_advisories (issued_at DESC);
 
--- 公報ごとの風のシグナル。area は本文の書き方のまま。area_kind:
+-- 公報ごとの風のシグナル。**行が無いことは「シグナルなし」を意味しない**(cyclone_signal_status を見る)。area は本文の書き方のまま。area_kind:
 --   province = 州全体(Metro Manila は province_code に地域コード 1300000000)
 --   city     = 括弧の中などに名前が出た市町(city_code。当たらなければ NULL)
 --   portion  = 州の一部(「the northern portion of X」「the rest of X」「Babuyan Islands」)。province_code は X
+--              1 つの町に収まる島々は city_code も入る。「The rest of Babuyan Islands」のような「島々の残り」は
+--              州の残り全部ではないので province_code を NULL にする
 -- 市町の段階 = その公報で「city_code が一致する行」「province_code が一致する province の行」
---   「province_code が一致し area が 'the rest of' で始まる portion の行」の signal の最大(書式は実物で未確認)。
+--   「province_code が一致し area が 'the rest of' で始まる portion の行」の signal の最大。
 CREATE TABLE IF NOT EXISTS cyclone_signals (
   sha TEXT, signal INTEGER, area TEXT, area_kind TEXT, province_code TEXT, city_code TEXT,
   PRIMARY KEY (sha, signal, area)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS cycs_prov ON cyclone_signals (province_code, sha);
 CREATE INDEX IF NOT EXISTS cycs_city ON cyclone_signals (city_code, sha);
+
+-- 公報ごとに、シグナルの欄を読めたか。1 公報 1 行(cyclone_advisories と同じ sha)。status:
+--   none       = 公報が「No Tropical Cyclone Wind Signal」と明示。**「シグナルなし」と言ってよいのはこれだけ**
+--   read       = 全部の段の段階と地域が読め、全部の地域が市町か州に当たった
+--   partial    = 一部だけ読めた(読めない段がある、または場所に当たらない名前が unplaced 個ある)
+--   unreadable = シグナルの段があるのに読めない、または欄が無い・知らない書き方
+-- 行そのものが無い公報は「分からない」。
+-- basis は段階の決め方: printed = 本文の番号 / image = 見出しの画像の名前 / wind_range = 風速の範囲を PAGASA の定義と突き合わせた / mixed。
+-- detail_json は段ごとの [{"signal", "basis", "wind", "areas"}](読めない段は signal が null、wind は本文の範囲)。
+-- この表は、送信の単位が自分で CREATE する(db/export.py の SELF_MADE と同じ形に保つ)。
+CREATE TABLE IF NOT EXISTS cyclone_signal_status (
+  sha TEXT PRIMARY KEY, status TEXT NOT NULL, basis TEXT, blocks INTEGER, blocks_read INTEGER, unplaced INTEGER, detail_json TEXT
+) WITHOUT ROWID;
 
 -- ================================================================
 -- 土地の危険度(UP NOAH の洪水 100 年・土砂・高潮 SSA4、ODbL 1.0)。docs/sources/noah.md

@@ -74,7 +74,8 @@
 - `data/outlook/YYYY-MM.jsonl` — 地域別ページの週間予報(1 地域 × 1 発表で 1 行、追記のみ)。静的な欄は既定の州 1 つぶん、州別は `provinces`
 - `data/river_levels/YYYY-MM.csv` — 河川水位(10 分値)。値が動いたときと 1 時間ごとだけ残す
 - `data/volcano_alert/YYYY.csv` — 火山の警戒レベル(1 日 1 行)
-- `data/tcb/YYYY-MM.jsonl` — 台風公報の本文(整えた物)。発令中のみ。構造化は `collector/tcb_parse.py`(シグナルは実物で未確認。docs/sources/pagasa-tcb.md)
+- `data/tcb/YYYY-MM.jsonl` — 台風公報の本文(整えた物)。発令中のみ。構造化は `collector/tcb_parse.py`。
+  シグナルの段階は本文に番号が無いので風速の範囲から決める。行が 0 でも「シグナルなし」とは限らない(`cyclone_signal_status`。docs/sources/pagasa-tcb.md)
 - `data/hazard_susceptibility.csv` — 市町 × 層(洪水 100 年・土砂・高潮 SSA4)の危険度の面積率と区分。UP NOAH から非公開側で 1 回きりに作る派生物、ODbL(`.LICENSE`、docs/sources/noah.md)
 - `state/<key>.json` — etag、最終取得、クールダウン、続けて失敗した数と次に行ってよい時刻。Actions には永続ディスクが無いのでコミットする。
   `last_ok` = 最後に**確認**できた時刻(304 を含む。ただし検証子を送っていて、対応するデータが手元にあるときだけ)、`last_changed` = 最後に**内容が変わった**時刻
