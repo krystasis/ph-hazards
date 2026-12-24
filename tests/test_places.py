@@ -121,6 +121,51 @@ class CityHeadings(unittest.TestCase):
         self.assertEqual((set(codes), whole), (cotabato | {city, g.named_city("ZamboangaCity").code}, ["1204700000"]))
 
 
+class UnreadableHeadings(unittest.TestCase):
+    """実物にはまだ無い書き方。読めない名前は外れに残し、別の場所に付けたり全域に広げたりしない。"""
+
+    def read(self, heads: str):
+        areas = extract(f"Moderate to heavy rainshowers are expected over {heads} within 2 hours.")
+        return sorted(load().cities[c].name for c in city_codes(areas)), [u for a in areas for u in a.unmatched]
+
+    def test_省かれた州名は市や町にしない(self):
+        for name in ("Davao", "Zamboanga", "Surigao", "Agusan", "Lanao", "Misamis", "Negros", "Mindoro", "Camarines", "Ilocos", "Maguindanao",
+                     "Panay", "Dinagat", "Mindanao", "Visayas", "Luzon"):
+            self.assertEqual(self.read(f"#{name}"), ([], [name]), name)
+        for name in ("Samar", "Leyte", "Cotabato"):                      # 語幹だけの名前の州がある物は州
+            self.assertEqual([(a.province.name, a.whole) for a in extract(f"Rains are expected over #{name} within 2 hours.")], [(name, True)])
+        self.assertEqual(self.read("#DavaoCity, #ZamboangaCity and #Angeles"), (["City of Angeles", "City of Davao", "City of Zamboanga"], []))
+
+    def test_市の無い_City_は州にしない(self):
+        for name in ("SamarCity", "Samar City", "CityOfSamar", "City of Bohol", "LeyteCity"):
+            self.assertEqual(self.read(f"#{name}"), ([], [name]), name)
+        self.assertEqual(self.read("Greater Metro Manila Area(Rizal City)"), ([], ["Rizal City"]))
+
+    def test_一部は全域にしない(self):
+        for head in ("portions of #Cebu", "portion of Cebu", "rest of #Cebu", "northern #Cebu", "northern portion of #Cebu", "eastern #Samar",
+                     "southern #Leyte", "portions of Metro Manila"):
+            self.assertEqual(self.read(head), ([], [head]), head)
+        self.assertEqual(self.read("the rest of #Cebu"), ([], ["the rest of #Cebu"]))
+        self.assertEqual(self.read("portions of Greater Metro Manila Area(Metro Manila and Rizal)"), ([], ["Metro Manila", "Rizal"]))
+        self.assertEqual(self.read("portions of #Cebu(Argao)"), (["Argao"], []))       # 町が書かれていれば、その町
+        for text in ("Rains are expected over #Cebu within 2 hours.", "Rains are being experienced in #Cebu which may persist.",
+                     "Rains are expected over the #Cebu within 2 hours."):
+            self.assertEqual([(a.province.name, a.whole) for a in extract(text)], [("Cebu", True)], text)
+
+    def test_括弧の中は隣の州の町にしない(self):
+        self.assertEqual(self.read("#Sorsogon(SanJose, Bulan)"), (["Bulan"], ["SanJose"]))
+        self.assertEqual(self.read("#DavaoDelNorte(DavaoCity)"), ([], ["DavaoCity"]))
+
+    def test_独立市は属する州の括弧の中で読む(self):
+        from places.advisory_places import _CITY_IN_PROVINCE
+        g = load()
+        outside = {c.code for c in g.cities.values() if "(" in g.provinces[c.province_code].name and c.region_code != "1300000000"}
+        self.assertEqual(set(_CITY_IN_PROVINCE), outside - {g.named_city("ZamboangaCity").code})                # PSGC を差し替えて独立市が増えたら、ここで気づく
+        for city, prov in _CITY_IN_PROVINCE.items():
+            name = g.cities[city].name
+            self.assertEqual(self.read(f"#{g.provinces[prov].name}({name})"), ([name], []), name)
+
+
 class EarthquakeLocations(unittest.TestCase):
     def check(self, location, town, province, km):
         p = resolve(location)

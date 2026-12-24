@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 
 from .gazetteer import Gazetteer, Place, key, load
@@ -31,6 +32,32 @@ _LEADS = [
     (r"^(?:yellow|orange|red)\s+(?:(?:heavy\s+)?rainfall\s+)?warning(?:\s+level)?\s*[:–—-]", "expected"),
 ]
 _GMMA = {"greatermetromanilaarea", "greatermetromanila"}
+# 見出し 1 つ = (一部を表す語)(名前)(括弧の中)。「portions of #Cebu」は Cebu の全域ではない。
+_HEAD = re.compile(r"#?\s*(?:the\s+)?(?P<part>(?:portions?|rest)\s+of\s+)?#?\s*(?P<name>[^()]+?)\s*(?:\((?P<inside>.*)\))?", re.I)
+_DIRECTION = re.compile(r"\b(?:del|norte|sur|oriental|occidental|northern|southern|eastern|western|north|south)\b", re.I)
+# 島の名前。同じ名前の町(Capiz の Panay など)があっても、見出しでは町と読まない。
+_ISLANDS = {"luzon", "visayas", "mindanao", "panay", "dinagat"}
+# 独立市など、PSGC では州の外にある市 → 地理的に属する州(PSGC のコード)。注意報の括弧の中で、親の州の外に当たってよいのはこれだけ。
+# Zamboanga City は入れない(どの州からも離れていて city() が元から当てない。実物でもいつも単独で書かれる)。
+_CITY_IN_PROVINCE = {
+    "0330100000": "0305400000",  # Angeles → Pampanga
+    "0331400000": "0307100000",  # Olongapo → Zambales
+    "0431200000": "0405600000",  # Lucena → Quezon
+    "0631000000": "0603000000",  # Iloilo City → Iloilo
+    "0730600000": "0702200000",  # Cebu City → Cebu
+    "0731100000": "0702200000",  # Lapu-Lapu → Cebu
+    "0731300000": "0702200000",  # Mandaue → Cebu
+    "0831600000": "0803700000",  # Tacloban → Leyte
+    "0990101000": "1900700000",  # Isabela City → Basilan
+    "1030500000": "1004300000",  # Cagayan de Oro → Misamis Oriental
+    "1030900000": "1003500000",  # Iligan → Lanao del Norte
+    "1130700000": "1102400000",  # Davao City → Davao del Sur
+    "1230800000": "1206300000",  # General Santos → South Cotabato
+    "1430300000": "1401100000",  # Baguio → Benguet
+    "1630400000": "1600200000",  # Butuan → Agusan del Norte
+    "1731500000": "1705300000",  # Puerto Princesa → Palawan
+    "1830200000": "1804500000",  # Bacolod → Negros Occidental
+}
 LEVELS = {"yellow": 1, "orange": 2, "red": 3}
 _COLOR_WARNING = re.compile(r"\b(yellow|orange|red)\b(?=[^.:\n]{0,30}\bwarning\b)", re.I)   # 本文が言う警報の色
 # 雨の強さの言い回し(本文の語)→ 弱い順の番号。2026-09〜12 の実物に出た物の全部。知らない言い回しは番号を付けない(0)。
@@ -79,6 +106,20 @@ def _towns(s: str) -> list[str]:
     return [x.strip() for x in re.split(r",|\band\b", s) if x.strip()]
 
 
+def _ambiguous_heads(gaz: Gazetteer) -> set[str]:
+    """見出しにあっても市や町 1 つと読まない名前の鍵。方角の語を除くと 2 つ以上の州に共通する語幹(Davao・Surigao など)と、島の名前。"""
+    stems = Counter(key(_DIRECTION.sub(" ", p.name)) for p in gaz.provinces.values() if "(" not in p.name)
+    return {s for s, n in stems.items() if n > 1} | _ISLANDS
+
+
+def _town(gaz: Gazetteer, name: str, area: Area) -> Place | None:
+    """括弧の中の名前 → 市町。city() は近くの州の同名の町も返すので、親の州の外は、その州に属する独立市だけ認める。"""
+    c = gaz.city(name, area.province, area.region_code or None)
+    if c and area.province and area.province.code not in (c.province_code, _CITY_IN_PROVINCE.get(c.code)):
+        return None
+    return c
+
+
 def rain_scale(words: str) -> int:
     """雨の強さの言い回し → 1(light to moderate)〜 7(intense to torrential)。知らない言い回しと空は 0。"""
     s = re.sub(r"\s+", " ", words).strip().lower()
@@ -95,6 +136,7 @@ def _rains(flat: str, start: int, before: str) -> str:
 
 def extract(text: str, gaz: Gazetteer | None = None) -> list[Area]:
     gaz = gaz or load()
+    ambiguous = _ambiguous_heads(gaz)
     areas: list[Area] = []
     paragraphs = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n|\n", text) if p.strip()]
     before = ""   # 直前の段落が言った雨の強さ
@@ -108,19 +150,19 @@ def extract(text: str, gaz: Gazetteer | None = None) -> list[Area]:
             said = rain
             likelihood = "MORE" if "MORE" in m.group(0).upper().split("LIKELY")[0] else ("LESS" if status == "watch" else "")
             for entry in _split_top(m.group(1)):
-                em = re.match(r"^#?\s*(?:the\s+)?(?:portions?\s+of\s+|rest\s+of\s+)?([^()]+?)\s*(?:\((.*)\))?$", entry, flags=re.I)
-                if not em:
+                em = _HEAD.fullmatch(entry)
+                if not em or "#" in em["name"]:   # 「northern #Samar」を Northern Samar 州と読まない
                     areas.append(Area(status=status, level=level, rain=rain, unmatched=[entry]))  # 読めなかった塊は黙って捨てず、外れとして残す
                     continue
-                name, inside = em.group(1).strip(), em.group(2)
+                name, inside, partial = em["name"].strip(), em["inside"], bool(em["part"])
                 base = dict(status=status, likelihood=likelihood if status == "watch" else "", level=level, rain=rain)
                 if inside and key(name) in _GMMA:
                     for part in _towns(inside):
                         if city := gaz.named_city(part):
                             areas.append(Area(**base, cities=[city]))
                             continue
-                        prov = gaz.province(part)
-                        code = "" if prov else gaz.region_code(part) or ""
+                        prov = None if partial or gaz.written_as_city(part) else gaz.province(part)
+                        code = "" if prov or partial else gaz.region_code(part) or ""
                         areas.append(Area(**base, province=prov, region_code=code, whole=bool(prov or code), unmatched=[] if prov or code else [part]))
                     continue
                 if city := gaz.named_city(name):
@@ -129,25 +171,30 @@ def extract(text: str, gaz: Gazetteer | None = None) -> list[Area]:
                     if inside is None or not gaz.province(name):
                         continue
                     # 括弧の中に町があれば(実物は無い)、捨てずに下で同じ名前の州の町として読む
+                elif gaz.written_as_city(name):
+                    areas.append(Area(**base, unmatched=[name]))   # 市が 1 つに決まらない「〜City」。同じ名前の州に広げない
+                    continue
                 area = Area(**base)
                 area.province = gaz.province(name)
                 if not area.province:
                     area.region_code = gaz.region_code(name) or ""
                 if not area.province and not area.region_code:
                     # 「City」の付かない独立市(「Angeles」など)
-                    city = gaz.city(name)
+                    city = None if key(name) in ambiguous else gaz.city(name)
                     if city:
                         area.cities.append(city)
                     else:
                         area.unmatched.append(name)
                     areas.append(area)
                     continue
-                if inside is None:
+                if inside is None and partial:
+                    area = Area(**base, unmatched=[entry])   # 州のどこかは書かれていない。全域に広げない
+                elif inside is None:
                     area.whole = True
                 else:
                     for town in _towns(inside):
                         cs = gaz.advisory_towns(town, area.province)
-                        if not cs and (c := gaz.city(town, area.province, area.region_code or None)):
+                        if not cs and (c := _town(gaz, town, area)):
                             cs = [c]
                         area.cities += cs
                         if not cs:

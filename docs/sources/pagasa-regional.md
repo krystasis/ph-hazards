@@ -81,12 +81,22 @@
 - 「Greater Metro Manila Area(Metro Manila, Bulacan, Rizal, Laguna and Cavite)」は NCR の Watch と Information の全件がこの書き方。
   括弧の中の州を 1 つずつ全域として読む。括弧の無い GMMA は範囲を決めつけない(外れとして残す)。
 - 州の位置に「〜City」「City of 〜」と書かれた名前は、**同じ名前の州より先に市として引く**(`Gazetteer.named_city`。`#CotabatoCity` は独立市の
-  Cotabato City で、`#Cotabato` / `#NorthCotabato` は州)。市が 1 つに決まらなければ従来の順(州 → 地域 → 市 → 外れ)で読む。
+  Cotabato City で、`#Cotabato` / `#NorthCotabato` は州)。市が 1 つに決まらなければ外れに残す(`#SamarCity` を Samar 州の全域にしない)。
+- **読めない名前は外れに残す**(どれも実物では 0 件。別の場所に付けない・全域に広げない): 省かれた州名と島の名前(`#Davao`・`#Panay`)、
+  一部を表す語の付いた州(`portions of #Cebu`・`northern #Cebu`)、括弧の中の、親の州に無い町(その州に属する独立市だけは認める。`_CITY_IN_PROVINCE`)。
 - 取得元のひな形の差し込み漏れ(`{EXPECTED INTENSITY} rains`・`{YELLOW HAZARD}`)がまれにある。地名は読み、強さは空にする。
 - 場所が 1 つも付かないのは、終わりの知らせ(FINAL)と、地名の書かれていない発表だけ。
 - **段階を読み切れない大雨警報**(`levels_unread`): 題が Heavy Rainfall Warning で FINAL でないのに、段階の付いた町が 1 つも無いか、本文が言う警報の色に
   読めた段階より重い物がある発表。`advisory_details` の行を作らないので、サイトは「まだ読んでいない」として題と本文の判定に戻る。実物では 0 件。
   段階の行は「色 + (Heavy) Rainfall(任意)+ Warning + Level(任意)+ `:` か `-`」を読む(Rainfall の入る形と `-` は実物ではまだ見ていない)。
+
+### 分かっている事(直していない)— 2026-12-25
+- **州が全域で名指しされた発表では、その州の独立市に町の行が付かない**。PSGC では独立市が州の外にあるため。実物で 482 本・16 市:
+  Angeles・Olongapo・Lucena・Iloilo City・Cebu City・Lapu-Lapu・Mandaue・Tacloban・Isabela City・Cagayan de Oro・Iligan・General Santos・Baguio・Butuan・Puerto Princesa・Bacolod。
+- PAGASA は括弧の中ではこれらの市を州の町として書くので、州名だけなら市も含むと読むのが自然(書き方からの推定。公式の説明では未確認)。
+  サイト側は独立市のページに「州が名指しされ、市は別に書かれていない」と出している。D1 を直接読むときは欠けている。
+- 足すと決めても、**Davao City・Zamboanga City・Cotabato City の 3 市は足してはいけない**(いつも `#DavaoCity` のように単独で書かれ、州の括弧の中には 0 回)。
+- BARMM の Special Geographic Area の 8 町は、本文に一度も名指しされない。元の町や North Cotabato の全域から推測して付けていない。
 
 ### 過去の発表を埋める(未実行。1 回きり、実行は持ち主の判断)
 2026-12-25 の再解析より前の発表は、`advisory_cities` と `advisory_summary` が**古い解析のまま D1 に残る**(差分送信は送信位置より新しい行だけ送る)。

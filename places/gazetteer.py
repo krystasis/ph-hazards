@@ -131,6 +131,11 @@ class Gazetteer:
         cities = [c for c in self.cities_by_key.get(key(m["a"] or m["b"]), []) if c.level == "City"] if m else []
         return cities[0] if len(cities) == 1 else None
 
+    @staticmethod
+    def written_as_city(name: str) -> bool:
+        """「〜City」「City of 〜」の形か。named_city() が None なら、市が無いか 1 つに決まらない名前。"""
+        return bool(_CITY_NAME.fullmatch(name))
+
     def region_code(self, name: str) -> str | None:
         return REGION_ALIASES.get(key(name))
 
