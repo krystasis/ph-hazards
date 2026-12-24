@@ -1267,7 +1267,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261225T0039_8.71_126.41,2026-12-25T00:39:00+08:00,8.71,126.41,29.0,2.4,016 km S 50° E of Marihatag (Surigao Del Sur),2026_Earthquake_Information/December/2026_1224_163907_B1.html
 20261225T0133_9.59_126.59,2026-12-25T01:33:00+08:00,9.59,126.59,28.0,2.4,052 km S 66° E of General Luna (Surigao Del Norte),2026_Earthquake_Information/December/2026_1224_173325_B1.html
 20261225T0154_13.72_120.8,2026-12-25T01:54:00+08:00,13.72,120.8,110.0,1.8,014 km South of Calatagan (Batangas),2026_Earthquake_Information/December/2026_1224_175450_B1.html
-20261225T0229_10.44_123.24,2026-12-25T02:29:00+08:00,10.44,123.24,3.0,1.8,006 km N 29° E of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1224_182908_B1.html
+20261225T0229_10.42_123.19,2026-12-25T02:29:00+08:00,10.42,123.19,5.0,2.0,005 km N 35° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1224_182908_B2.html
 20261225T0258_17.39_120.3,2026-12-25T02:58:00+08:00,17.39,120.3,20.0,2.2,017 km N 68° W of San Esteban (Ilocos Sur),2026_Earthquake_Information/December/2026_1224_185858_B1.html
 20261225T0259_9.39_126.0,2026-12-25T02:59:00+08:00,9.39,126.0,21.0,1.3,006 km N 24° E of Cantilan (Surigao Del Sur),2026_Earthquake_Information/December/2026_1224_185900_B1.html
 20261225T0259_9.44_125.98,2026-12-25T02:59:00+08:00,9.44,125.98,10.0,1.9,009 km N 25° E of Carrascal (Surigao Del Sur),2026_Earthquake_Information/December/2026_1224_185926_B1.html
@@ -1278,3 +1278,4 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261225T0413_15.61_119.93,2026-12-25T04:13:00+08:00,15.61,119.93,36.0,1.7,002 km S 04° E of Candelaria (Zambales),2026_Earthquake_Information/December/2026_1224_201330_B1.html
 20261225T0441_15.71_121.99,2026-12-25T04:41:00+08:00,15.71,121.99,13.0,1.7,046 km S 84° E of Baler (Aurora),2026_Earthquake_Information/December/2026_1224_204146_B1.html
 20261225T0441_9.62_126.9,2026-12-25T04:41:00+08:00,9.62,126.9,10.0,4.4,083 km S 77° E of General Luna (Surigao Del Norte),2026_Earthquake_Information/December/2026_1224_204131_B1.html
+20261225T0456_9.64_126.75,2026-12-25T04:56:00+08:00,9.64,126.75,15.0,3.4,068 km S 76° E of General Luna (Surigao Del Norte),2026_Earthquake_Information/December/2026_1224_205605_B1.html
