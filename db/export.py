@@ -20,7 +20,7 @@ import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from places.advisory_places import city_codes, extract
+from places.advisory_places import LEVELS, city_codes, details, extract, levels_unread
 from collector.pagasa_regional import KEY as REGIONAL, PRODUCTS, PROVINCE_DAY, REGIONS
 from collector.pagasa_tcb import clean_text as clean_tcb
 from collector.tcb_parse import parse as parse_tcb
@@ -48,6 +48,7 @@ COLUMNS = {
     "advisory_cities": ["advisory_id", "city_code", "status", "expires_at"],
     "advisory_summary": ["advisory_id", "region", "kind", "status", "issued_at", "expires_at", "n_towns", "towns_json",
                          "provinces_json"],
+    "advisory_details": ["advisory_id", "likelihood", "level", "rain", "whole_json", "levels_json", "rains_json", "rain_words_json"],
     "dam_levels": ["dam", "obs_date", "obs_time", "rwl_m", "dev_24h_m", "nhwl_m", "dev_nhwl_m", "rule_curve_m",
                    "dev_rule_curve_m", "gates", "gate_opening_m", "inflow_cms", "outflow_cms"],
     "flood_watch": ["date_pht", "sub_basin", "status"],
@@ -58,12 +59,13 @@ COLUMNS = {
                            "center_lat", "center_lon", "movement", "max_wind_kmh", "gust_kmh", "land_hazards_text",
                            "coastal_text", "forecast_json"],
     "cyclone_signals": ["sha", "signal", "area", "area_kind", "province_code", "city_code"],
+    "cyclone_signal_status": ["sha", "status", "basis", "blocks", "blocks_read", "unplaced", "detail_json"],
     "source_status": ["source", "last_ok", "last_fetch", "note"],
     "source_unit_status": ["source", "unit", "product", "outcome", "checked_at", "ok_at", "item_count", "active_json", "note"],
 }
 KEYS = {
     "earthquakes": ["event_id"], "city_quake_stats": ["city_code"], "city_quake_rates": ["city_code"], "big_quakes": ["event_id"], "advisories": ["id"],
-    "advisory_cities": ["city_code", "advisory_id"], "advisory_summary": ["advisory_id"], "dam_levels": ["dam", "obs_date"],
+    "advisory_cities": ["city_code", "advisory_id"], "advisory_summary": ["advisory_id"], "advisory_details": ["advisory_id"], "dam_levels": ["dam", "obs_date"],
     "flood_watch": ["sub_basin", "date_pht"], "river_levels": ["station_code", "time_pht"],
     "volcano_alert": ["volcano", "date_pht"], "cyclone_bulletins": ["sha"], "source_status": ["source"],
     "source_unit_status": ["source", "unit", "product"],
@@ -71,16 +73,18 @@ KEYS = {
     "daily_quake_counts": ["day"], "regional_outlook": ["region", "issued_at", "day_index"],
     "province_outlook": ["province_code", "issued_at", "day_index"],
     "cyclone_advisories": ["sha"], "cyclone_signals": ["sha", "signal", "area"],
+    "cyclone_signal_status": ["sha"],
 }
 NUMERIC = {"lat", "lon", "depth_km", "mag", "distance_km", "total", "m4_plus", "max_mag", "radius_km", "years",
            "n_m3", "n_m4", "n_m5", "m4_per_year", "p30_m4", "p365_m4", "rwl_m", "dev_24h_m",
            "nhwl_m", "dev_nhwl_m", "rule_curve_m", "dev_rule_curve_m", "wl_m", "alert_m", "alarm_m", "critical_m",
            "alert_level", "year", "n", "lt3", "m3", "m4", "m5", "latest_30d", "latest_30d_max", "day_index", "tmin", "tmax",
-           "center_lat", "center_lon", "max_wind_kmh", "gust_kmh", "signal", "n_towns", "item_count"}
+           "center_lat", "center_lon", "max_wind_kmh", "gust_kmh", "signal", "n_towns", "item_count",
+           "blocks", "blocks_read", "unplaced", "rain"}
 
 # 追記しかされない表は、行ごとのハッシュを持たずに「どこまで送ったか」だけ覚える(manifest を小さく保つ)。
 WATERMARK = {"river_levels": "time_pht", "cyclone_bulletins": "fetched_utc", "advisories": None, "advisory_cities": None,
-             "advisory_summary": None}
+             "advisory_summary": None, "advisory_details": None}
 # 取得元 → その取得元が書く表。**送る順**でもある。取得元の時刻(source_status)は、ここに並ぶ表が全部送れた後にだけ進める。
 # 地震の本体(earthquakes)は直近の月だけを数え、過去分の積み残しは含めない(含めると時刻が永久に進まない)。
 # 取得元・表を足したらここにも足す(tests/test_unit_status.py が漏れを見つける)。
@@ -94,10 +98,21 @@ SOURCE_TABLES = {
                     "city_quake_months", "daily_quake_counts", "earthquakes"),
 }
 OTHER_TABLES = ("hazard_susceptibility",)   # 定期の取得元を持たない表
+# 後から足した表 → その取得元。取得元の時刻と地区別の記録の**後ろ**で送る(失敗しても、ほかの表と時刻を止めない)。
+# どちらも「行が無い = まだ読んでいない・分からない」が読み手との約束なので、時刻より遅れてよい。環境変数 D1_<表の名前>=off で止まる(db/send.py)。
+LATE_TABLES = {"advisory_details": REGIONAL, "cyclone_signal_status": "pagasa-tcb"}
 UNIT_SOURCES = {REGIONAL: [(u, p) for u in REGIONS for p in PRODUCTS]}   # 地区別の記録を持つ取得元と、そろっているべき行
 # 集計の表は、元の地震の付け替え(aliases.json の追加など)で行が消えることがある。manifest にあって今回無い行は D1 からも消す。
-# 台風の 2 表も、解析の直しで行が消えることがある(シグナルの読み違いを直したときなど)。
-DELETE_GONE = {"city_quake_years", "city_quake_bands", "city_quake_months", "cyclone_advisories", "cyclone_signals"}
+# 台風の 3 表も、解析の直しで行が消えることがある(シグナルの読み違いを直したときなど)。
+DELETE_GONE = {"city_quake_years", "city_quake_bands", "city_quake_months", "cyclone_advisories", "cyclone_signals",
+               "cyclone_signal_status"}
+# 送る単位の先頭で自分で作る表。スキーマを手で当てる前でも送信が止まらないように(db/schema.sql と同じ形に保つ。tests/test_tcb.py)。
+SELF_MADE = {"cyclone_signal_status": """CREATE TABLE IF NOT EXISTS cyclone_signal_status (
+  sha TEXT PRIMARY KEY, status TEXT NOT NULL, basis TEXT, blocks INTEGER, blocks_read INTEGER, unplaced INTEGER, detail_json TEXT
+) WITHOUT ROWID;""", "advisory_details": """CREATE TABLE IF NOT EXISTS advisory_details (
+  advisory_id TEXT PRIMARY KEY, likelihood TEXT, level TEXT, rain INTEGER,
+  whole_json TEXT NOT NULL, levels_json TEXT NOT NULL, rains_json TEXT NOT NULL, rain_words_json TEXT NOT NULL
+) WITHOUT ROWID;"""}
 MONTHS_KEPT = 24   # city_quake_months は最新の地震の月から数えて 24 か月ぶんだけ持つ
 BANDS_DAYS = 30    # city_quake_bands.latest_30d の窓
 RECENT_MONTHS = 2  # 地震は直近 2 か月だけ行ごとに比べ、それより古い月は月の要約で比べる
@@ -217,7 +232,7 @@ def build(data: Path, state: Path | None = None, cache: Cache | None = None) -> 
 # ---- ファイル 1 つ → 行。build() の全件計算と、キャッシュを使うときの「要るファイルだけ」の両方がこれを使う ----
 
 OUTLOOK = ("regional_outlook", "province_outlook")
-ADVISORY = ("advisories", "advisory_cities", "advisory_summary")
+ADVISORY = ("advisories", "advisory_cities", "advisory_summary", "advisory_details")
 
 
 def _load_all(t: dict, tables: tuple[str, ...], files: list[Source], load) -> None:
@@ -287,10 +302,14 @@ def advisory_rows(f: Source) -> dict[str, dict]:
             "number": a.get("number", ""), "issued_at": a.get("issued_at", ""), "expires_at": exp,
             "text": a["text"], "first_seen": a.get("first_seen_utc", ""),
         }
-        codes = city_codes(extract(a["text"]))
+        areas = extract(a["text"])
+        codes = city_codes(areas)
         for code, status in codes.items():
             t["advisory_cities"][(code, a["id"])] = {"_wm": seen, "advisory_id": a["id"], "city_code": code, "status": status, "expires_at": exp}
         t["advisory_summary"][(a["id"],)] = advisory_summary(t["advisories"][(a["id"],)], codes, seen)
+        d = details(areas, a["text"])
+        if not levels_unread(a.get("title", ""), a["text"], d):   # 段階を読み切れない大雨警報は行を作らない(行が無い = まだ読んでいない)
+            t["advisory_details"][(a["id"],)] = advisory_details(a["id"], d, seen)
     return t
 
 
@@ -475,8 +494,17 @@ def advisory_summary(adv: dict, codes: dict[str, str], seen: str, gaz=None) -> d
             "provinces_json": json.dumps(dict(sorted(provinces.items())), separators=(",", ":"))}
 
 
+def advisory_details(advisory_id: str, d: dict, seen: str) -> dict:
+    """places.advisory_places.details() → advisory_details の 1 行。level と rain は町の中で一番重い値(無ければ空)。"""
+    pack = lambda v: json.dumps(v, ensure_ascii=False, separators=(",", ":"))  # noqa: E731
+    return {"_wm": seen, "advisory_id": advisory_id, "likelihood": d["likelihood"],
+            "level": max(d["levels"].values(), key=LEVELS.__getitem__, default=""), "rain": _s(max(d["rains"].values(), default=None)),
+            "whole_json": pack(d["whole"]), "levels_json": pack(d["levels"]), "rains_json": pack(d["rains"]),
+            "rain_words_json": pack(d["rain_words"])}
+
+
 def cyclone_tables(data: Path, t: dict) -> None:
-    """data/tcb → cyclone_advisories / cyclone_signals。
+    """data/tcb → cyclone_advisories / cyclone_signals / cyclone_signal_status。
 
     本文が同じ公報(月をまたいで取り直した物など)は、先に取れた行の sha だけを使う。
     """
@@ -487,7 +515,7 @@ def cyclone_tables(data: Path, t: dict) -> None:
         if text in seen:
             continue
         seen.add(text)
-        a = parse_tcb(text)
+        a = parse_tcb(text, signal_html=r.get("signal_html"))
         sha = r["sha"]
         row = {c: _s(a.get(c)) for c in COLUMNS["cyclone_advisories"] if c not in ("sha", "forecast_json")}
         row["sha"] = sha
@@ -497,6 +525,10 @@ def cyclone_tables(data: Path, t: dict) -> None:
             srow = {"sha": sha, "signal": str(sg["signal"]), "area": sg["area"], "area_kind": sg["area_kind"],
                     "province_code": sg["province_code"] or "", "city_code": sg["city_code"] or ""}
             t["cyclone_signals"][(sha, srow["signal"], srow["area"])] = srow
+        st = a["signal_status"]
+        t["cyclone_signal_status"][(sha,)] = {
+            "sha": sha, **{c: _s(st[c]) for c in ("status", "basis", "blocks", "blocks_read", "unplaced")},
+            "detail_json": json.dumps(st["detail"], ensure_ascii=False) if st["detail"] else ""}
 
 
 def outlook_place(name: str, gaz=None) -> str:
@@ -681,6 +713,8 @@ def _watermark_unit(table: str, tables: dict, manifest: dict) -> Unit:
     fresh = sorted(rows.after(wm) if isinstance(rows, Appended) else (r for r in rows.values() if r["_wm"] > wm), key=lambda r: r["_wm"])
     statements: list[str] = []
     _emit(table, fresh, statements)
+    if statements and table in SELF_MADE:
+        statements.insert(0, SELF_MADE[table])
     until = max([wm] + [r["_wm"] for r in fresh])
 
     def patch(m: dict) -> None:
@@ -723,6 +757,8 @@ def _rowhash_unit(table: str, tables: dict, manifest: dict) -> Unit:
         gone = [k for k in old if not k.startswith("_") and k not in now and not (since and k.split("|")[-1] < since)]
         _delete_keys(table, gone, statements)
     _emit(table, pick, statements)
+    if statements and table in SELF_MADE:
+        statements.insert(0, SELF_MADE[table])
 
     def patch(m: dict) -> None:
         m[table] = now
@@ -860,13 +896,15 @@ def _unit_status_unit(source: str, tables: dict, manifest: dict, needs: tuple[st
     return Unit(f"source_unit_status:{source}", "source_unit_status", statements, len(rows) if send else 0, patch, needs=needs)
 
 
-def plan(tables: dict, manifest: dict, max_rows: int | None = None, unit_status: bool = True) -> list[Unit]:
+def plan(tables: dict, manifest: dict, max_rows: int | None = None, unit_status: bool = True,
+         skip: frozenset[str] = frozenset()) -> list[Unit]:
     """送る単位を、送る順に並べて返す。
 
-    取得元ごとに「データ本体 → その取得元の時刻」。地震(直近の月)まで終わったら地区別の記録、最後に過去分の地震(新しい月から)。
+    取得元ごとに「データ本体 → その取得元の時刻」。地震(直近の月)まで終わったら地区別の記録、後から足した表(LATE_TABLES)、
+    最後に過去分の地震(新しい月から)。
     時刻は本体が全部送れた後にしか進まないので、途中で止まっても D1 の時刻が中身より新しくならない。
-    地区別の記録を最後にまとめるのは、後から足したこの表の失敗で、ほかの取得元を止めないため。
-    unit_status=False なら地区別の記録を送らない(manifest も触らない)。ほかの表には影響しない。
+    地区別の記録と LATE_TABLES を後ろにまとめるのは、後から足したこれらの表の失敗で、ほかの取得元を止めないため。
+    unit_status=False なら地区別の記録を、skip に入れた LATE_TABLES の表はその表を送らない(manifest も触らない)。ほかの表には影響しない。
     """
     eq = _eq_units(tables, manifest, max_rows)
     units: list[Unit] = []
@@ -887,6 +925,11 @@ def plan(tables: dict, manifest: dict, max_rows: int | None = None, unit_status:
         units.append(_status_unit("source_status", rest, tables, manifest, tuple(u.key for u in units)))
     if unit_status:
         units += [_unit_status_unit(s, tables, manifest, needs[s]) for s in UNIT_SOURCES]
+    for t, source in LATE_TABLES.items():
+        if t not in skip:
+            u = (_watermark_unit if t in WATERMARK else _rowhash_unit)(t, tables, manifest)
+            u.needs = needs[source]
+            units.append(u)
     return units + [u for u in eq if u.backlog]
 
 

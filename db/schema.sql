@@ -39,7 +39,7 @@ CREATE INDEX IF NOT EXISTS adv_expires ON advisories (expires_at);
 CREATE TABLE IF NOT EXISTS advisory_cities (
   advisory_id TEXT NOT NULL,
   city_code   TEXT NOT NULL,
-  status      TEXT NOT NULL,             -- watch / expected / occurring
+  status      TEXT NOT NULL,             -- watch / expected / occurring。「可能性は低い」の発表も watch(advisory_details.likelihood で見分ける)
   expires_at  TEXT,                      -- advisories と同じ値。市町ページが結合なしで「発令中」を引くため
   PRIMARY KEY (city_code, advisory_id)
 ) WITHOUT ROWID;
@@ -185,6 +185,27 @@ CREATE TABLE IF NOT EXISTS advisory_summary (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS advs_expires ON advisory_summary (expires_at);
 
+-- 注意報 1 つ 1 行。本文から読んだ物のうち、advisory_cities / advisory_summary の status(watch / expected / occurring)に
+-- 入らない物(places/advisory_places.py の details)。既存の 2 表の値の意味は変えていない。advisory_id で結ぶ。
+-- **行が無い発表は「まだ読んでいない」**(題と本文で見分ける)。行があって値が空なら「本文に書かれていない」。
+-- 大雨警報(題が Heavy Rainfall Warning で FINAL でない物)の段階を読み切れなければ、行を作らない(levels_unread)。
+-- つまり行がある大雨警報の level が NULL なのは FINAL だけ。
+--   likelihood      = more(MORE LIKELY)/ less(LESS LIKELY だけの発表 = 警報ではない。町の行の status は watch のまま。
+--                     本文に MORE LIKELY があれば less にしない)/ NULL
+--   level           = 大雨警報の一番重い段階 yellow / orange / red。段階の行が無ければ NULL
+--   rain            = 町の中で一番強い雨の番号。1 light to moderate / 2 light to moderate + 時々 heavy / 3 moderate + 時々 heavy /
+--                     4 moderate to heavy / 5 heavy / 6 heavy to intense / 7 intense to torrential。書かれていない・知らない言い回しは NULL
+--   whole_json      = 全域で名指しされた州・地域のコードの配列(Metro Manila は 1300000000)。独立市は州の全域に入れていない
+--   levels_json     = {"市町コード": "yellow"}。大雨警報でも、ここに無い町は「Meanwhile, …」の弱い雨の文だけに出た町
+--   rains_json      = {"市町コード": 番号}。その町の status を決めた文の強さ。段階の行だけに出た町は入らない
+--   rain_words_json = {"番号": "本文の語"}
+-- 町 1 つ: json_extract(levels_json, '$."<市町コード>"')。
+-- 追記だけ。この表は、送信の単位が自分で CREATE する(db/export.py の SELF_MADE と同じ形に保つ)。
+CREATE TABLE IF NOT EXISTS advisory_details (
+  advisory_id TEXT PRIMARY KEY, likelihood TEXT, level TEXT, rain INTEGER,
+  whole_json TEXT NOT NULL, levels_json TEXT NOT NULL, rains_json TEXT NOT NULL, rain_words_json TEXT NOT NULL
+) WITHOUT ROWID;
+
 -- 台風公報の構造化(collector/tcb_parse.py、docs/sources/pagasa-tcb.md)。1 公報 1 行。sha は cyclone_bulletins.sha と同じ。
 -- 時刻は +08:00 の ISO。本文に無い値は NULL(作らない)。par_status は inside / exiting / outside / entering / unknown。
 -- forecast_json は [{"at", "text", "outside_par"}] の JSON。台風が終わっても行は残るので、「いま発令中か」は
@@ -196,18 +217,33 @@ CREATE TABLE IF NOT EXISTS cyclone_advisories (
 );
 CREATE INDEX IF NOT EXISTS cyca_issued ON cyclone_advisories (issued_at DESC);
 
--- 公報ごとの風のシグナル。area は本文の書き方のまま。area_kind:
+-- 公報ごとの風のシグナル。**行が無いことは「シグナルなし」を意味しない**(cyclone_signal_status を見る)。area は本文の書き方のまま。area_kind:
 --   province = 州全体(Metro Manila は province_code に地域コード 1300000000)
 --   city     = 括弧の中などに名前が出た市町(city_code。当たらなければ NULL)
 --   portion  = 州の一部(「the northern portion of X」「the rest of X」「Babuyan Islands」)。province_code は X
+--              1 つの町に収まる島々は city_code も入る。「The rest of Babuyan Islands」のような「島々の残り」は
+--              州の残り全部ではないので province_code を NULL にする
 -- 市町の段階 = その公報で「city_code が一致する行」「province_code が一致する province の行」
---   「province_code が一致し area が 'the rest of' で始まる portion の行」の signal の最大(書式は実物で未確認)。
+--   「province_code が一致し area が 'the rest of' で始まる portion の行」の signal の最大。
 CREATE TABLE IF NOT EXISTS cyclone_signals (
   sha TEXT, signal INTEGER, area TEXT, area_kind TEXT, province_code TEXT, city_code TEXT,
   PRIMARY KEY (sha, signal, area)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS cycs_prov ON cyclone_signals (province_code, sha);
 CREATE INDEX IF NOT EXISTS cycs_city ON cyclone_signals (city_code, sha);
+
+-- 公報ごとに、シグナルの欄を読めたか。1 公報 1 行(cyclone_advisories と同じ sha)。status:
+--   none       = 欄の全体が「No Tropical Cyclone Wind Signal」の 1 文だけ。**「シグナルなし」と言ってよいのはこれだけ**
+--   read       = 全部の段の段階と地域が読め、全部の地域が市町か州に当たった
+--   partial    = 一部だけ読めた(読めない段がある、または場所に当たらない名前が unplaced 個ある)
+--   unreadable = シグナルの段があるのに読めない、または欄が無い・知らない書き方
+-- 行そのものが無い公報は「分からない」。
+-- basis は段階の決め方: printed = 本文の番号 / image = 見出しの画像の名前 / wind_range = 風速の範囲を PAGASA の定義と突き合わせた / mixed。
+-- detail_json は段ごとの [{"signal", "basis", "wind", "areas"}](読めない段は signal が null、wind は本文の範囲)。
+-- この表は、送信の単位が自分で CREATE する(db/export.py の SELF_MADE と同じ形に保つ)。
+CREATE TABLE IF NOT EXISTS cyclone_signal_status (
+  sha TEXT PRIMARY KEY, status TEXT NOT NULL, basis TEXT, blocks INTEGER, blocks_read INTEGER, unplaced INTEGER, detail_json TEXT
+) WITHOUT ROWID;
 
 -- ================================================================
 -- 土地の危険度(UP NOAH の洪水 100 年・土砂・高潮 SSA4、ODbL 1.0)。docs/sources/noah.md

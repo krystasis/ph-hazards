@@ -23,6 +23,9 @@ _ABBR = [
 ]
 _DROP = [r"\(.*?\)", r"^city of\s+", r"^municipality of\s+", r"\s+city$"]
 
+# 「CotabatoCity」「Cotabato City」「City of Cotabato」「CityofCotabato」→ Cotabato
+_CITY_NAME = re.compile(r"\s*(?:city\s*of\s*(?P<a>\S.*?)|(?P<b>\S.*?)\s*city)\s*", re.I)
+
 # PAGASA が使う呼び名 → PSGC の地域コード(州より上の単位で書かれることがある)。
 REGION_ALIASES = {
     "metromanila": "1300000000", "ncr": "1300000000", "nationalcapitalregion": "1300000000",
@@ -91,15 +94,47 @@ class Gazetteer:
             self._in_province.setdefault(c.province_code, []).append(c)
         # 手で足す対応表(バランガイ名や旧称で書かれる物)。"州の鍵|名前の鍵" → 市町コード
         self.aliases: dict[str, str] = {}
+        # "used_for": "advisories" の物。注意報の本文だけに使い、city() には混ぜない(地震の場所の付け方が変わると、
+        # 過去の月を丸ごと D1 へ送り直すことになる)。is_in は町の名前か市町コード、島のように複数の町なら配列。
+        self._advisory: dict[str, list[Place]] = {}
         if ALIASES.exists():
             for entry in json.loads(ALIASES.read_text()):
                 prov = self.province(entry["province"])
+                if entry.get("used_for") == "advisories":
+                    names = entry["is_in"] if isinstance(entry["is_in"], list) else [entry["is_in"]]
+                    self._advisory[f"{key(prov.name)}|{key(entry['written_as'])}"] = [self._named(n, prov) for n in names]
+                    continue
                 towns = [c for c in self.cities_by_key.get(key(entry["is_in"]), []) if prov and c.province_code == prov.code]
                 if towns:
                     self.aliases[f"{key(prov.name)}|{key(entry['written_as'])}"] = towns[0].code
 
+    def _named(self, name: str, prov: Place) -> Place:
+        """対応表の is_in(州の中の町の名前か、市町コード)。当たらなければ対応表の間違いなので、黙って飛ばさず KeyError。"""
+        if name.isdigit():
+            return self.cities[name]
+        return {key(c.name): c for c in self.cities_in_province(prov.code)}[key(name)]
+
+    def advisory_towns(self, name: str, province: Place | None) -> list[Place]:
+        """注意報だけに出る書き方(aliases.json の used_for = advisories)。無ければ空。"""
+        return list(self._advisory.get(f"{key(province.name)}|{key(name)}", [])) if province else []
+
     def province(self, name: str) -> Place | None:
         return self.province_by_key.get(key(name))
+
+    def named_city(self, name: str) -> Place | None:
+        """「〜City」「City of 〜」と書かれた名前の市。そう書かれていないか、同じ名前の市が 1 つに決まらなければ None。
+
+        key() は「City」を落とすので、province("CotabatoCity") は Cotabato 州を返す(Isabela・Cebu・Iloilo・Masbate なども同じ)。
+        州の位置に書かれた名前は、province() より先にこれで引く。町(Negros Occidental の Isabela など)は候補に入れない。
+        """
+        m = _CITY_NAME.fullmatch(name)
+        cities = [c for c in self.cities_by_key.get(key(m["a"] or m["b"]), []) if c.level == "City"] if m else []
+        return cities[0] if len(cities) == 1 else None
+
+    @staticmethod
+    def written_as_city(name: str) -> bool:
+        """「〜City」「City of 〜」の形か。named_city() が None なら、市が無いか 1 つに決まらない名前。"""
+        return bool(_CITY_NAME.fullmatch(name))
 
     def region_code(self, name: str) -> str | None:
         return REGION_ALIASES.get(key(name))

@@ -2,8 +2,9 @@
 
 - pagasa_tcb_queenie.html: 2026-09-27 17:00 の公報のページ(実物の切り抜き。コメントアウトされた HTML を含む)
 - pagasa_tcb_queenie_2026-09-27T11.txt: 2026-09-27 11:00 の公報の本文(実物を整えた物)
-- pagasa_tcb_signals_SYNTHETIC.txt: **SYNTHETIC(手で作った物)**。Queenie はシグナルが一度も出ていないので、
-  シグナルの読み方は PAGASA の公表している書式から作った。実物では未確認。
+- pagasa_tcb_rosal_signals.txt: 2026-10 の Rosal の公報 3 つのシグナルの欄(実物。各段の説明は「Impact of the Wind」の 1 行目で切った)。
+  見出しに段階の番号が無い
+- pagasa_tcb_signals_SYNTHETIC.txt: **SYNTHETIC(手で作った物)**。番号が文字で出る書き方と、実物に無い地域の書き方を確かめる
 """
 import json
 import tempfile
@@ -123,7 +124,7 @@ class Parse(unittest.TestCase):
 
 
 class Signals(unittest.TestCase):
-    """SYNTHETIC の欄だけで確かめている(実物では未確認)。"""
+    """番号が文字で出る書き方(SYNTHETIC)。"""
 
     def setUp(self):
         text = fix("pagasa_tcb_signals_SYNTHETIC.txt")
@@ -157,6 +158,165 @@ class Signals(unittest.TestCase):
     def test_no_signal(self):
         self.assertEqual(tcb_parse.parse_signals("No Tropical Cyclone Wind Signal"), [])
         self.assertEqual(tcb_parse.parse_signals(""), [])
+
+
+ROSAL = Path(__file__).parent.parent / "data" / "tcb" / "2026-10.jsonl"
+CAGAYAN, CALAYAN = "0201500000", "0201509000"
+
+
+def rosal(issued: str) -> str:
+    """実物の切り抜きから、発表時刻が一致する公報のシグナルの欄。"""
+    parts = dict(p.split("\n", 1) for p in fix("pagasa_tcb_rosal_signals.txt").split("=== ")[1:])
+    return parts[issued].split("Wind Signal", 1)[1]
+
+
+def town_level(rows: list[dict], code: str, prov: str) -> int | None:
+    """市町の段階の決まり(db/schema.sql の cyclone_signals の説明)。"""
+    return max((r["signal"] for r in rows if r["city_code"] == code or (r["province_code"] == prov and (
+        r["area_kind"] == "province" or (r["area_kind"] == "portion" and r["area"].lower().startswith("the rest of"))))), default=None)
+
+
+class RealSignals(unittest.TestCase):
+    """2026-10 の Rosal の実物。"""
+
+    def test_番号の無い見出しは風速で段階を決める(self):
+        rows, st = tcb_parse.read_signals(rosal("11:00 am, 21 October 2026"))
+        self.assertEqual([r["area"] for r in rows if r["signal"] == 2], ["Batanes"])
+        self.assertEqual([(r["area"], r["area_kind"], r["province_code"], r["city_code"]) for r in rows if r["signal"] == 1][:3], [
+            ("Cagayan", "province", CAGAYAN, None), ("Babuyan Islands", "portion", CAGAYAN, CALAYAN),   # 「Cagayan including Babuyan Islands」
+            ("the eastern portion of Isabela", "portion", "0203100000", None)])
+        self.assertEqual((st["status"], st["basis"], st["blocks"], st["blocks_read"], st["unplaced"]), ("read", "wind_range", 2, 2, 0))
+        self.assertEqual([(d["signal"], d["wind"], d["areas"]) for d in st["detail"]], [(2, "62-88", 1), (1, "39-61", 23)])
+
+    def test_島々の残りは州の残りではない(self):
+        rows, _ = tcb_parse.read_signals(rosal("11:00 pm, 22 October 2026"))
+        by = {(r["signal"], r["area"]): r for r in rows}
+        for name in ("Babuyan Is", "Panuitan Is", "Calayan Is", "Camiguin Is"):   # Camiguin 州ではない
+            self.assertEqual(by[(2, name)]["city_code"], CALAYAN)
+        rest = by[(1, "The rest of Babuyan Islands")]
+        self.assertEqual((rest["area_kind"], rest["province_code"], rest["city_code"]), ("portion", None, CALAYAN))
+        self.assertEqual(by[(1, "mainland Cagayan")]["area_kind"], "province")
+        # 島々の残りが強い段階でも、本土の町に広がらない
+        up, _ = tcb_parse.read_signals("Signal No. 2\nThe rest of Babuyan Islands\nSignal No. 1\nmainland Cagayan")
+        self.assertEqual((town_level(up, CALAYAN, CAGAYAN), town_level(up, "0201505000", CAGAYAN)), (2, 1))
+
+    def test_括弧の後の_including(self):
+        rows, st = tcb_parse.read_signals(rosal("05:00 pm, 23 October 2026"))
+        self.assertEqual(st["status"], "read")
+        self.assertEqual([(r["area"], r["province_code"]) for r in rows if r["area_kind"] == "portion"], [
+            ("The northern portion of Cagayan", CAGAYAN), ("Babuyan Islands", CAGAYAN),
+            ("the northern portion of Ilocos Norte", "0102800000"), ("the northern portion of Apayao", "1408100000")])
+        self.assertEqual(sum(r["area_kind"] == "city" for r in rows), 31)
+        self.assertEqual(town_level(rows, "0201529000", CAGAYAN), None)   # Tuguegarao は挙がっていない
+
+    def test_手元の全公報(self):
+        got = {}
+        for ln in ROSAL.read_text(encoding="utf-8").splitlines():
+            a = tcb_parse.parse(json.loads(ln)["text"])
+            if a["name"] != "Rosal":
+                continue
+            st = a["signal_status"]
+            got[a["issued_at"][5:13]] = (st["status"], [(d["signal"], d["areas"]) for d in st["detail"]])
+            self.assertFalse([r for r in a["signals"] if not r["city_code"] and (r["area_kind"] == "city" or not r["province_code"])])
+            self.assertFalse([r for r in a["signals"] if r["area"] in ("-", "Luzon", "Visayas", "Mindanao", "Affected Areas")])
+        self.assertEqual(len(got), 17)
+        self.assertEqual(got.pop("10-24T11"), ("none", []))
+        self.assertEqual({s for s, _ in got.values()}, {"read"})
+        self.assertEqual(got["10-20T11"][1], [(1, 31)])
+        self.assertEqual(got["10-22T17"][1], [(2, 3), (1, 11)])
+        self.assertEqual(got["10-24T05"][1], [(1, 1)])
+
+
+class SignalLevel(unittest.TestCase):
+    HEAD = "Tropical Cyclone Wind Signal no.\n\nAffected Areas\n\nLuzon\n\nBatanes\n\nMeteorological Condition\n\n"
+
+    def test_定義と一致する範囲だけ(self):
+        f = lambda s: tcb_parse.wind_level(s)[0]  # noqa: E731
+        self.assertEqual([f(f"Winds of {w} may be expected") for w in (
+            "39-61 km/h", "39 to 61 km/h", "greater than 62 km/h and up to 88 km/h", "greater than 89 km/h up to 117 km/h", "118–184 km/h",
+            "185 km/h or higher", "greater than 185 km/h", "at least 185 km/h")], [1, 1, 2, 3, 4, 5, 5, 5])
+        for w in ("30-60 km/h", "61-120 km/h", "greater than 171 km/h up to 220 km/h", "39-60 km/h", "60 km/h or higher", "strong"):
+            self.assertIsNone(f(f"Winds of {w} may be expected"), w)
+        self.assertIsNone(f("Winds of 39-61 km/h, then 62-88 km/h"))   # 2 種類あれば決めない
+
+    def test_読めない段はシグナルなしと区別する(self):
+        rows, st = tcb_parse.read_signals(self.HEAD + "Winds of 30-60 km/h may be expected")
+        self.assertEqual((rows, st["status"], st["basis"], st["blocks"], st["blocks_read"]), ([], "unreadable", None, 1, 0))
+        self.assertEqual(st["detail"], [{"signal": None, "basis": None, "wind": "30-60", "areas": 0}])
+        self.assertEqual(tcb_parse.read_signals("No Tropical Cyclone Wind Signal")[1]["status"], "none")
+        for unknown in ("", "Signals are raised over Batanes"):
+            self.assertEqual(tcb_parse.read_signals(unknown)[1]["status"], "unreadable")
+        for whole in ("No Tropical Cyclone\n Wind Signal.", "NO TROPICAL CYCLONE WIND SIGNAL HOISTED AT THIS TIME",
+                      "No Tropical Cyclone Wind Signal is in effect at this time.", "No Tropical Cyclone Wind Signals are in effect"):
+            self.assertEqual(tcb_parse.read_signals(whole)[1]["status"], "none", whole)
+        for part in ("Wind Signal 2\nBatanes\n62–88 km/h\nNo Tropical Cyclone Wind Signal is in effect over Visayas",
+                     "No Tropical Cyclone Wind Signal\nHowever TCWS may be raised over Batanes",
+                     "No Tropical Cyclone Wind Signal is in effect over Visayas", "No Tropical Cyclone Wind Signal No. 3 areas",
+                     "Luzon\nBatanes\nVisayas\nNo Tropical Cyclone Wind Signal"):
+            self.assertEqual(tcb_parse.read_signals(part), ([], {"status": "unreadable", "basis": None, "blocks": 0, "blocks_read": 0, "unplaced": 0, "detail": []}), part)
+        rows, st = tcb_parse.read_signals(self.HEAD + "Winds of 62-88 km/h\n" + self.HEAD + "Winds of 30-60 km/h")
+        self.assertEqual((len(rows), st["status"]), (1, "partial"))
+        rows, st = tcb_parse.read_signals("TCWS No. 1\nBatanes and Atlantis")
+        self.assertEqual((len(rows), st["status"], st["basis"], st["unplaced"]), (2, "partial", "printed", 1))
+
+    def test_本文の番号と風速が食い違う段は読まない(self):
+        block = "TCWS No. {}\nBatanes\nMeteorological Condition\nWinds of {} km/h may be expected\n"
+        rows, st = tcb_parse.read_signals(block.format(2, "62-88") + block.format(1, "89-117"))
+        self.assertEqual(([(r["signal"], r["area"]) for r in rows], st["status"], st["blocks_read"]), ([(2, "Batanes")], "partial", 1))
+        self.assertEqual(st["detail"][1], {"signal": None, "basis": None, "wind": "89-117", "areas": 0})
+        self.assertEqual(tcb_parse.read_signals(block.format(1, "89-117"))[1]["status"], "unreadable")
+        for wind in ("39-61", "30-60"):   # 一致する / 風速から段階が決まらない(食い違いとは言えない)
+            self.assertEqual(tcb_parse.read_signals(block.format(1, wind))[1]["status"], "read", wind)
+
+    def test_画像の解像度を番号と読まない(self):
+        f = lambda src: tcb_parse.image_level(f'<img src="/img/{src}">')  # noqa: E731
+        self.assertEqual([f(s) for s in ("tcws-2x.png", "tcws-1.5x.png", "signal2x.png", "tcws-12.png", "signal-1a2b.png", "tcws@2x.png")], [None] * 6)
+        self.assertEqual([f(s) for s in ("signal_3@2x.png", "tcws_3-2x.png", "tcws-2.png", "TCWS No. 4.png", "signal5")], [3, 3, 2, 4, 5])
+
+    def test_画像の名前から番号を取る(self):
+        """SYNTHETIC: 実物の HTML は手元に無い。番号が画像だという推測に備えた物。"""
+        def page(img: str) -> str:
+            panel = (f'(Areas with TCWS)\n<div class="signal-no col-md-2">Tropical Cyclone Wind Signal no.<br/>\n {img}</div>\n<div>Affected Areas\n</div>'
+                     "<div>Luzon</div>\n<p>Batanes</p>\n<div>Meteorological Condition</div>\n<p>Winds of 39-61 km/h may be expected</p>")
+            return fix("pagasa_tcb_queenie.html").replace("<span>No Tropical Cyclone Wind Signal</span>", panel)
+
+        def read(item: dict) -> dict:
+            return tcb_parse.parse(item["text"], signal_html=item.get("signal_html"))["signal_status"]
+        with_img, plain = (T.parse_all(page(i))[0] for i in ('<img class="x" src="/img/tcws_1.png">', ""))
+        self.assertEqual((with_img["sha"], with_img["text"]), (plain["sha"], plain["text"]))   # 本文と sha には混ぜない
+        self.assertTrue(with_img["signal_html"][0].startswith('<img class="x" src="/img/tcws_1.png">'))
+        self.assertEqual((read(with_img)["status"], read(with_img)["basis"]), ("read", "image"))
+        self.assertEqual(read(plain)["basis"], "wind_range")
+        clash = T.parse_all(page('<img src="/img/tcws_3.png">'))[0]   # 風速と食い違えば読まない
+        self.assertEqual(read(clash)["status"], "unreadable")
+        self.assertNotIn("signal_html", T.parse_all(page("<b>1</b>"))[0])                       # 番号が文字なら要らない
+        self.assertEqual(read(T.parse_all(page("<b>1</b>"))[0])["basis"], "printed")
+        self.assertNotIn("signal_html", T.parse_all(fix("pagasa_tcb_queenie.html"))[0])         # シグナルなし
+
+
+class Export(unittest.TestCase):
+    def test_読めたかどうかの表は自分で作られる(self):
+        """本番の D1 に表が無くても送れる。形は db/schema.sql と同じ。"""
+        import sqlite3
+        from db import export
+        t = {name: {} for name in export.COLUMNS}
+        export.cyclone_tables(ROSAL.parent.parent, t)
+        self.assertEqual(set(t["cyclone_signal_status"]), set(t["cyclone_advisories"]))
+        self.assertFalse({(k[0],) for k in t["cyclone_signals"]} - set(t["cyclone_signal_status"]))
+        con = sqlite3.connect(":memory:")
+        con.executescript((Path(export.__file__).parent / "schema.sql").read_text(encoding="utf-8"))
+        shape = lambda: con.execute("SELECT sql FROM sqlite_master WHERE name = 'cyclone_signal_status'").fetchone()[0].split()  # noqa: E731
+        want = shape()
+        self.addCleanup(con.close)
+        con.execute("DROP TABLE cyclone_signal_status")
+        manifest: dict = {}
+        for table in (*export.SOURCE_TABLES["pagasa-tcb"][1:], "cyclone_signal_status"):
+            u = export._rowhash_unit(table, t, manifest)
+            con.executescript("\n".join(u.statements))
+            u.apply(manifest)
+            self.assertEqual(con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0], len(t[table]))
+            self.assertEqual(export._rowhash_unit(table, t, manifest).statements, [])   # 変わらなければ何も送らない
+        self.assertEqual(shape(), want)
 
 
 class Save(unittest.TestCase):
@@ -258,6 +418,20 @@ class SignalWatch(unittest.TestCase):
         n2, first2 = run.signal_watch([self.loud], state, self.now)
         self.assertEqual((n2, first2), (n, False))
         self.assertEqual(state["signals_seen_first"], self.now.isoformat())
+
+    def test_読み切れない公報は台風ごとに初めての回だけ赤(self):
+        from collector import run
+        head, _, _ = self.quiet["text"].partition("Wind Signal")
+        bad = {"sha": "u", "text": head + "Wind Signal\n\nTropical Cyclone Wind Signal no.\n\nAffected Areas\n\nBatanes"}
+        state = {}
+        self.assertEqual(run.signal_unread([self.quiet, self.loud], state, self.now), (0, False))
+        self.assertEqual(run.signal_unread([bad], state, self.now), (1, True))
+        self.assertEqual(run.signal_unread([bad], state, self.now), (1, False))
+        self.assertEqual(state["signals_unread_first"], {"Queenie": self.now.isoformat()})
+        nxt = {"sha": "v", "text": bad["text"].replace("Queenie", "Tomas")}            # 次の台風でまた読めない
+        self.assertEqual(run.signal_unread([bad, nxt], state, self.now), (2, True))
+        self.assertEqual(run.signal_unread([bad, nxt], state, self.now), (2, False))
+        self.assertEqual(run.signal_watch([bad], state, self.now), (0, False))
 
     def test_run_tcb_の終了コード(self):
         from unittest import mock

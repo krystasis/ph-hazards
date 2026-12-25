@@ -53,6 +53,8 @@ queries = {
     "市町の集計 1 行": ("select * from city_quake_stats where city_code=?", (city,)),
     "市町に発令中の注意報": ("select advisory_id, status from advisory_cities where city_code=? and expires_at > ? order by expires_at desc", (city, "2026-09-21T12:00:00+08:00")),
     "ホームの地図: 発令中の注意報の要約": ("select advisory_id, region, issued_at, towns_json from advisory_summary where expires_at > ? order by expires_at desc limit 60", ("2026-09-22T16:22:00+08:00",)),
+    "発令中の注意報の段階・可能性・雨の強さ": ("select s.advisory_id, d.likelihood, d.level, json_extract(d.levels_json, ?) from advisory_summary s"
+                               " left join advisory_details d on d.advisory_id = s.advisory_id where s.expires_at > ? limit 80", (f'$."{city}"', "2026-09-22T16:22:00+08:00")),
     "全国の直近の地震 20 件": ("select * from earthquakes order by occurred_at desc limit 20", ()),
     "地区別の確認記録": ("select unit, outcome, checked_at, ok_at, item_count, active_json from source_unit_status where source='pagasa-regional' and product='advisories' limit 8", ()),
     "観測所の直近の水位": ("select * from river_levels where station_code=? order by time_pht desc limit 12", ("11103201",)),
@@ -71,6 +73,7 @@ queries = {
     "公報の州のシグナル": ("select signal, area, area_kind from cyclone_signals where province_code=? and sha=?", ("0201500000", "x")),
     "公報の市町のシグナル": ("select signal, area from cyclone_signals where city_code=? and sha=?", (city, "x")),
     "公報のシグナル全部": ("select * from cyclone_signals where sha=? order by signal desc", ("x",)),
+    "公報のシグナルを読めたか": ("select status, basis, detail_json from cyclone_signal_status where sha=?", ("x",)),
     "消えた集計行の削除(主キーの OR)": ("delete from city_quake_years where (city_code = ? and year = 2019) or (city_code = ? and year = 2020)", (city, city)),
 }
 # 土地の危険度(NOAH): 市町ページは主キーの先頭で最大 3 行。中身も確かめる(区分の値・率の合計・CSV と同じ行数)

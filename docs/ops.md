@@ -315,3 +315,26 @@ gh run list --workflow collect.yml -L 200 --json createdAt,event \
 地区別の 10 行は `checked_at` が毎回変わるので毎回書かれ、1 回 10 行、15 分おきに全部動いて **1 日 960 行**(上限 5 万行の約 2%)。
 索引の無い WITHOUT ROWID の表なので 1 行 = 1 の見込み。SQLite の変更行数で確かめた値で、D1 の `rows_written` では未確認。
 取得元の時刻(`source_status`)は前から毎回書いていたので増えない。比べる相手: 2026-12-01〜08 の実績は 1 日 8,475〜28,240 行。
+
+## 13. 発表の明細とシグナルの読み取り状態(2026-12-25 追加)
+
+`advisory_details` と `cyclone_signal_status`(`db/export.py` の `LATE_TABLES`)は、取得元の時刻と地区別の記録の**後ろ**で送る。
+失敗すればその回は赤くなるが、ほかの表と時刻はもう送れている(待つのは過去分の地震だけ)。
+表は §12 と同じく最初の送信が自分で作る。つまり **main に入れることが、本番の D1 に 2 つの表を作ることを意味する。**
+「行が無い = まだ読んでいない・分からない」が読み手との約束なので、遅れても止めても「なし」とは読まれない。
+
+### 止める
+
+ほかの表には影響しない。Actions(リポジトリ変数)と予備(`~/.config/ph-hazards/d1.env`)の両方で:
+`D1_ADVISORY_DETAILS=off` / `D1_CYCLONE_SIGNAL_STATUS=off`。戻せば、止めていた間の分も次の回に送る。
+止めても、既にある行は残る。
+
+### マージを戻す(`git revert`)ときの注意
+
+- `cyclone_signals` の 326 行(Rosal の分)は、**次の送信の回に D1 から消える**。前の版は番号の無い見出しを読めず、行を 0 と計算するため
+  (この表は、計算し直して無くなった行を D1 からも消す)。戻した後の D1 では「行が無い」が「シグナルなし」に見えるので、サイト側も合わせて戻す。
+- `advisory_details` と `cyclone_signal_status` は、前の版が知らない表なので**そのまま残る**(更新が止まる)。害は無く、残してよい。
+- 2 つの表を手で `DROP TABLE` するなら、**`state/d1-manifest.json` の同じ名前の 2 つの鍵(`advisory_details`・`cyclone_signal_status`)も消して push する。**
+  鍵が残ると、もう一度入れたときに「送信済み」と見なして過去の行を送らない(表が無いまま、または新しい行だけになる)。
+- 過去の発表を埋めた後(`docs/sources/pagasa-regional.md`「過去の発表を埋める」)に戻しても、足した町の行は残る(追記だけの表なので消えない)。
+- `state/pagasa-tcb.json` の `signals_unread_first` は、前の版が読まないだけで残してよい。
