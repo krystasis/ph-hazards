@@ -1236,15 +1236,15 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261224T0854_9.9_126.71,2026-12-24T08:54:00+08:00,9.9,126.71,31.0,1.4,062 km N 78° E of General Luna (Surigao Del Norte),2026_Earthquake_Information/December/2026_1224_005414_B1.html
 20261224T1045_10.42_123.17,2026-12-24T10:45:00+08:00,10.42,123.17,5.0,2.7,006 km N 54° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1224_024557_B2.html
 20261224T1056_14.44_120.46,2026-12-24T10:56:00+08:00,14.44,120.46,110.0,1.9,004 km N 80° W of Mariveles (Bataan),2026_Earthquake_Information/December/2026_1224_025615_B1.html
-20261224T1119_8.38_123.26,2026-12-24T11:19:00+08:00,8.38,123.26,28.0,1.6,015 km S 08° W of Katipunan (Zamboanga Del Norte),2026_Earthquake_Information/December/2026_1224_031950_B1.html
+20261224T1119_8.5_123.22,2026-12-24T11:19:00+08:00,8.5,123.22,12.0,1.8,003 km S 23° W of President Manuel A. Roxas (Zamboanga Del Norte),2026_Earthquake_Information/December/2026_1224_031948_B2.html
 20261224T1219_10.41_123.17,2026-12-24T12:19:00+08:00,10.41,123.17,6.0,2.9,006 km N 58° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1224_041913_B2.html
 20261224T1248_8.67_126.58,2026-12-24T12:48:00+08:00,8.67,126.58,28.0,1.9,034 km S 65° E of Marihatag (Surigao Del Sur),2026_Earthquake_Information/December/2026_1224_044844_B1.html
 20261224T1316_17.4_120.58,2026-12-24T13:16:00+08:00,17.4,120.58,12.0,1.9,003 km S 54° W of Pilar (Abra),2026_Earthquake_Information/December/2026_1224_051630_B1.html
-20261224T1320_8.59_125.83,2026-12-24T13:20:00+08:00,8.59,125.83,13.0,2.8,010 km S 86° W of Prosperidad (Agusan Del Sur),2026_Earthquake_Information/December/2026_1224_052004_B1.html
+20261224T1320_8.63_125.77,2026-12-24T13:20:00+08:00,8.63,125.77,14.0,2.8,016 km N 80° W of Prosperidad (Agusan Del Sur),2026_Earthquake_Information/December/2026_1224_052003_B2.html
 20261224T1325_10.42_123.18,2026-12-24T13:25:00+08:00,10.42,123.18,1.0,2.7,005 km N 46° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1224_052557_B2.html
 20261224T1418_10.2_124.59,2026-12-24T14:18:00+08:00,10.2,124.59,36.0,1.5,010 km N 24° E of President Carlos P. Garcia (Bohol),2026_Earthquake_Information/December/2026_1224_061836_B1.html
 20261224T1512_17.44_120.5,2026-12-24T15:12:00+08:00,17.44,120.5,33.0,1.6,003 km S 81° W of Nagbukel (Ilocos Sur),2026_Earthquake_Information/December/2026_1224_071201_B1.html
-20261224T1547_7.63_126.63,2026-12-24T15:47:00+08:00,7.63,126.63,24.0,3.3,010 km N 51° E of Baganga (Davao Oriental),2026_Earthquake_Information/December/2026_1224_074719_B1.html
+20261224T1547_7.69_126.71,2026-12-24T15:47:00+08:00,7.69,126.71,19.0,3.4,021 km N 52° E of Baganga (Davao Oriental),2026_Earthquake_Information/December/2026_1224_074718_B2.html
 20261224T1550_15.37_120.32,2026-12-24T15:50:00+08:00,15.37,120.32,26.0,1.6,020 km S 52° W of San Jose (Tarlac),2026_Earthquake_Information/December/2026_1224_075038_B1.html
 20261224T1624_17.77_122.65,2026-12-24T16:24:00+08:00,17.77,122.65,33.0,2.3,061 km N 46° E of Maconacon (Isabela),2026_Earthquake_Information/December/2026_1224_082435_B1.html
 20261224T1632_11.76_125.44,2026-12-24T16:32:00+08:00,11.76,125.44,31.0,1.5,001 km N 79° W of San Julian (Eastern Samar),2026_Earthquake_Information/December/2026_1224_083210_B1.html
@@ -1280,7 +1280,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261225T0441_9.64_126.96,2026-12-25T04:41:00+08:00,9.64,126.96,3.0,4.2,090 km S 80° E of General Luna (Surigao Del Norte),2026_Earthquake_Information/December/2026_1224_204128_B2.html
 20261225T0456_9.64_126.75,2026-12-25T04:56:00+08:00,9.64,126.75,15.0,3.4,068 km S 76° E of General Luna (Surigao Del Norte),2026_Earthquake_Information/December/2026_1224_205605_B1.html
 20261225T0517_14.76_119.94,2026-12-25T05:17:00+08:00,14.76,119.94,37.0,1.6,026 km S 37° W of San Antonio (Zambales),2026_Earthquake_Information/December/2026_1224_211707_B1.html
-20261225T0520_11.25_125.51,2026-12-25T05:20:00+08:00,11.25,125.51,52.0,3.3,003 km N 86° W of General Macarthur (Eastern Samar),2026_Earthquake_Information/December/2026_1224_212003_B2F.html
+20261225T0520_11.25_125.47,2026-12-25T05:20:00+08:00,11.25,125.47,46.0,3.3,008 km N 88° W of General Macarthur (Eastern Samar),2026_Earthquake_Information/December/2026_1224_212004_B3F.html
 20261225T0521_16.45_122.09,2026-12-25T05:21:00+08:00,16.45,122.09,31.0,1.6,014 km N 61° W of Dilasag (Aurora),2026_Earthquake_Information/December/2026_1224_212120_B1.html
 20261225T0536_9.53_126.45,2026-12-25T05:36:00+08:00,9.53,126.45,25.0,2.0,040 km N 46° E of Cortes (Surigao Del Sur),2026_Earthquake_Information/December/2026_1224_213643_B1.html
 20261225T0550_16.06_120.09,2026-12-25T05:50:00+08:00,16.06,120.09,76.0,2.6,001 km S 40° W of Sual (Pangasinan),2026_Earthquake_Information/December/2026_1224_215028_B1.html
