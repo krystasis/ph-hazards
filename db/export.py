@@ -790,6 +790,21 @@ def _by_month(eq) -> dict[str, tuple]:
     return {month: (_month_digest(rows.values()), lambda rows=rows: rows) for month, rows in out.items()}
 
 
+# 名寄せの直しで市町が変わった地震 → 直す前の city_code("" = 当たっていなかった)。**1 回きりの移行のデータ**で、
+# 送り終えたらファイルごと消してよい(docs/ops.md §15)。無ければ、変わった古い月は月ごと入れ直す。
+_MOVED_FILE = Path(__file__).parent / "eq_moved.json"
+MOVED: dict[str, str] = json.loads(_MOVED_FILE.read_text()) if _MOVED_FILE.exists() else {}
+
+
+def _only_moved(rows: dict[str, dict], sent: str) -> list[dict]:
+    """D1 にある月(要約 sent)との違いが MOVED の行の city_code だけなら、その行。確かめられなければ空(= 月ごと入れ直す)。"""
+    before = {}
+    for eid in sorted(MOVED.keys() & rows.keys()):
+        r = {k: v for k, v in rows[eid].items() if k != "row_hash"} | {"city_code": MOVED[eid]}
+        before[eid] = {"row_hash": _hash(r)}
+    return [rows[eid] for eid in before] if before and _month_digest((rows | before).values()) == sent else []
+
+
 def _eq_units(tables: dict, manifest: dict, max_rows: int | None) -> list[Unit]:
     """地震: 月ごとに 1 単位。直近の月が先、過去分は **新しい月から**。
 
@@ -819,6 +834,8 @@ def _eq_units(tables: dict, manifest: dict, max_rows: int | None) -> list[Unit]:
         elif old_rows is not None:   # 行ごとに比べられる月
             pick = [r for eid, r in rows.items() if old_rows.get(eid) != r["row_hash"]]
             gone = [eid for eid in old_rows if eid not in rows]
+        elif old_months.get(month) and (moved := _only_moved(rows, old_months[month])):
+            pick = moved             # 名寄せの直しで市町が変わった行だけ。DELETE は要らない
         else:                        # 初めての月、または古い月が後から直された → 月ごと送り直す
             pick = list(rows.values())
             if old_months.get(month):

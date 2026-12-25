@@ -8,11 +8,14 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from .gazetteer import Gazetteer, Place, load
+from .gazetteer import Gazetteer, Place, key, load
 
 # 距離は「1 49 km」のように途中に空白が入ることがある(取得元の打ち間違い)。
 _LOC = re.compile(r"^\s*(\d[\d ]*?)\s*k?m\s+(.*?)\s+of\s+(.+?)\s*$", re.I)
 _PAREN = re.compile(r"\(([^()]*)\)")
+# 州の位置に出る短い書き方で、同じ名前の町がある物(鍵 → 州名)。「Loreto (Dinagat)」を Dinagat 町に付けないために、
+# 町を探す範囲にだけ使う。EqPlace.province(D1 の province_code)は、短い書き方では従来どおり空のまま。
+_SHORT_PROVINCE = {"dinagat": "Dinagat Islands"}
 
 
 @dataclass
@@ -24,21 +27,39 @@ class EqPlace:
     raw_town: str
 
 
+def _town(gaz: Gazetteer, name: str, province: Place | None) -> Place | None:
+    """名前 → 市町。書かれた州の中に無ければ近くの州の同じ名前の町を返すことがある(取得元が州を書き間違えた
+    「Governor Generoso (Davao Occidental)」や独立市)。その地域に同じ名前の町が 2 つ以上あれば、どちらか決められないので当てない
+    (「Looc (Oriental Mindoro)」は Romblon と Occidental Mindoro の両方にある)。
+    """
+    c = gaz.city(name, province)
+    if c and province and c.province_code != province.code:
+        same = [x for x in gaz.cities_by_key.get(key(name), []) if x.region_code == c.region_code]
+        if len(same) > 1:
+            return None
+    return c
+
+
 def resolve(location: str, gaz: Gazetteer | None = None) -> EqPlace:
+    """最後の括弧が州、手前の括弧は「Balut Island (Municipality Of Sarangani) (Davao Occidental)」のような町の補足。
+
+    **州の位置の名前は町として引かない。** 引くと、基準点の名前が読めないときに州と同じ名前の町に付く
+    (「Cordoba (Cebu)」→ Cebu City、「Talim Island (Rizal)」→ Laguna の Rizal)。読めなければ city は None。
+    最後の括弧が州と読めないとき(「Dalupiri Island (Calayan)」)だけ、それも町の補足として引く。
+    """
     gaz = gaz or load()
     m = _LOC.match(location)
     rest = m.group(3) if m else location
     groups = _PAREN.findall(rest)
     town = _PAREN.sub("", rest).strip(" ,")
-    province = None
-    for g in reversed(groups):  # 最後の括弧が州。手前の括弧は「Municipality Of Sarangani」のような補足
-        province = gaz.province(g)
-        if province:
-            break
-    candidates = [town] + [re.sub(r"^municipality of\s+", "", g, flags=re.I) for g in groups]
+    last = groups[-1] if groups else ""
+    # 「(Cotabato City)」を Cotabato 州と読まない(key() は City を落とす)
+    province = gaz.province(last) if last and not gaz.written_as_city(last) else None
+    within = province or gaz.province(_SHORT_PROVINCE.get(key(last), ""))   # 町を探す範囲
+    inner = groups[:-1] if within else groups
     city = None
-    for name in candidates:
-        city = gaz.city(name, province)
+    for name in [town] + [re.sub(r"^municipality of\s+", "", g, flags=re.I) for g in inner]:
+        city = _town(gaz, name, within)
         if city:
             break
     return EqPlace(int(m.group(1).replace(" ", "")) if m else None, re.sub(r"\s+", " ", m.group(2)).strip() if m else "", city, province, town)

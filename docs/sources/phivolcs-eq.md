@@ -41,3 +41,48 @@
 - ページは月の全件を載せているので、月ごとのファイルは毎回その内容で置き換える(訂正・削除に追従)。
   行数が 5% を超えて減ったら途中で切れたページとみなし、書かずに赤にする。
 - 取り込みは `collector/backfill_eq.py` で 1 回だけ。月ごとに 1 リクエスト、20 秒空ける。済んだ月は二度と取らない。
+
+## 基準点の町の当て方 — 2026-12-25 に全件を点検
+「003 km N 07° W of Cordoba (Cebu)」の町を PSGC の市町に当てる(`places/eq_places.py`)。原則は注意報と同じで、
+**読めない基準点は別の町に付けず、`city_code` を空にする**。
+
+- 点検: 140,580 件・1,971 通りの書き方。当てた町の名前と州を文と比べ、さらに **震央から距離と方角を逆にたどった点**(取得元の基準点)を、
+  当てた町の中心・正しい綴りで書かれた行の基準点と比べた。
+- 見つけた誤りは 11 通り・106 件。原因は 2 つ。
+  1. **州の位置の名前を町としても引いていた**(105 件)。町が読めないと州と同じ名前の町に付いた。`(Dinagat)` は州名(Dinagat Islands)と一致せず、町の Dinagat に付いた。
+  2. 州が書き間違いのとき、近くの州の同じ名前の町から近い方を選んでいた(1 件、Looc)。
+
+| 基準点 | 件数 | 前 | 後 |
+|---|---|---|---|
+| Loreto / San Jose / Cagdiano (Dinagat) | 56 / 17 / 7 | Dinagat | Loreto / San Jose / Cagdianao(Dinagat Islands) |
+| Talim Island (Rizal) | 15 | Laguna の Rizal | 空(島は Binangonan と Cardona に分かれる) |
+| Taal Volcano Island (San Nicolas / Talisay) (Batangas) | 4 | Batangas City | 空(2 つの町が書かれている) |
+| Polilio (Quezon) | 2 | Quezon の Quezon | Polillo |
+| Cordoba (Cebu) | 1 | Cebu City | Cordova |
+| Loob (Batangas) | 1 | Batangas City | Lobo |
+| Mahalpag (Leyte) | 1 | Leyte の Leyte | Mahaplag |
+| Montalban (Rizal) | 1 | Laguna の Rizal | Rodriguez(旧名) |
+| Looc (Oriental Mindoro) | 1 | Romblon の Looc | 空(基準点は Occidental Mindoro の Looc と同じだが、文だけでは決められない) |
+
+- 正しいと確かめて変えなかった物: Baculin (Davao Oriental) 42 件 → Baganga(バランガイ。基準点は町の中心から約 15 km 南)、Bacon (Sorsogon) 6 件 → Sorsogon City(旧町)、
+  州の書き間違い(Governor Generoso (Davao Occidental) など)と、Dinagat が Surigao del Norte だった頃の書き方。
+- 過去の行は、変わった 106 行だけを D1 へ送る(`db/eq_moved.json`、docs/ops.md §15)。
+- `province_code` は変えていない。「(Dinagat)」「(Maguindanao)」のような短い・古い州名では空のまま。
+
+### 分かっている外れ(2026-12-25、`city_code` は空のまま)
+外れは 232 件(点検の前は 212 件)。下は基準点の位置か名前から当て先の見当が付く主な物。足すと過去の行が変わるので、別の変更でまとめて足す(そのとき `db/eq_moved.json` も作る)。
+
+| 書き方 | 件数 | 見当 |
+|---|---|---|
+| Senator Ninoy Aquino (Sultan Kudarat) | 47 | Sen. Ninoy Aquino(基準点は 13 km ずれる) |
+| Bumbaran (Lanao Del Sur) | 21 | Amai Manabilang(改名後) |
+| Licuan / Licuan (Abra) | 17 | Licuan-Baay |
+| San Jose De Buenavista (Antique)(綴り違い 1 を含む) | 14 | San Jose |
+| Banguingui (Sulu) | 10 | Tongkil(改名前の名前。PSGC のデータは Tongkil) |
+| General Salipada K. Pendatun (Maguindanao Del Sur) | 9 | Gen. S.K. Pendatun |
+| Hinoba | 6 | Hinoba-an(取得元の文が途中で切れている) |
+| City Of Zamboanga / Zamboanga City (Zamboanga Del Sur) | 6 | Zamboanga City |
+| Pandan (Cataduanes) | 5 | Catanduanes の Pandan |
+| City Of Ozamis / Ozamis City (Misamis Occidental) | 4 | City of Ozamiz |
+| Parang (Maguindanao) | 4 | Maguindanao del Norte の Parang |
+| San Isidro (Agusan Del Sur) | 4 | 不明(Trento の近く) |
