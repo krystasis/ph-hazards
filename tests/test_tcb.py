@@ -7,12 +7,15 @@
 - pagasa_tcb_signals_SYNTHETIC.txt: **SYNTHETIC(手で作った物)**。番号が文字で出る書き方と、実物に無い地域の書き方を確かめる
 """
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
 
 from collector import pagasa_tcb as T
 from collector import tcb_clean, tcb_parse
+from places.advisory_places import _CITY_IN_PROVINCE
+from places.gazetteer import load
 
 FIX = Path(__file__).parent / "fixtures"
 DATA = Path(__file__).parent.parent / "data" / "tcb" / "2026-09.jsonl"
@@ -158,6 +161,66 @@ class Signals(unittest.TestCase):
     def test_no_signal(self):
         self.assertEqual(tcb_parse.parse_signals("No Tropical Cyclone Wind Signal"), [])
         self.assertEqual(tcb_parse.parse_signals(""), [])
+
+
+class CityNames(unittest.TestCase):
+    """市の名前の書き方。同じ名前の町や州が別にある市(Quezon City・San Juan City など)も、その市に当たること。"""
+    NCR = "1300000000"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.g = load()
+        cls.ncr = cls.g.cities_in_region(cls.NCR)
+        # 独立市 → 公報で親に書かれる州。Zamboanga City はどの州にも書かれない(単独で書かれる)
+        cls.huc = [(cls.g.cities[c], cls.g.provinces[p].name) for c, p in _CITY_IN_PROVINCE.items()]
+
+    @staticmethod
+    def forms(c):
+        bare = re.sub(r"^City of | City$", "", c.name)
+        if c.level != "City":   # Pateros は町
+            return [bare, bare.upper()]
+        return [bare, f"{bare} City", f"City of {bare}", f"{bare} City".upper(), c.name.upper()]
+
+    def signal(self, text):
+        return tcb_parse.read_signals(f"Signal No. 1\n{text}")
+
+    def test_NCRの17市町を括弧の中の書き方で引く(self):
+        self.assertEqual(len(self.ncr), 17)
+        for c in self.ncr:
+            for name in self.forms(c):
+                for head in ("the northern portion of Metro Manila", "the rest of Metro Manila", "Metro Manila"):
+                    with self.subTest(name=name, head=head):
+                        rows, st = self.signal(f"{head} ({name})")
+                        self.assertEqual([(r["province_code"], r["city_code"]) for r in rows if r["area_kind"] == "city"], [(self.NCR, c.code)])
+                        self.assertEqual(st["unplaced"], 0)
+
+    def test_独立市を親の州の括弧の中で引く(self):
+        self.assertEqual(len(self.huc), 17)
+        for c, prov in self.huc:
+            for name in self.forms(c)[1:]:
+                with self.subTest(name=name, prov=prov):
+                    rows, _ = self.signal(f"the northern portion of {prov} ({name})")
+                    self.assertEqual([r["city_code"] for r in rows if r["area_kind"] == "city"], [c.code])
+
+    def test_単独で書かれた市は同じ名前の州ではない(self):
+        for c in [c for c in self.ncr if c.level == "City"] + [c for c, _ in self.huc] + [self.g.cities["0931700000"]]:
+            for name in self.forms(c)[1:]:
+                with self.subTest(name=name):
+                    rows, _ = self.signal(name)
+                    self.assertEqual([(r["area_kind"], r["city_code"]) for r in rows], [("city", c.code)])
+
+    def test_レビューで見つかった文(self):
+        rows, st = self.signal("the northern portion of Metro Manila (Caloocan City, Quezon City, San Juan City), Quezon, Cebu")
+        self.assertEqual([(r["area"], r["province_code"], r["city_code"]) for r in rows], [
+            ("the northern portion of Metro Manila", self.NCR, None), ("Caloocan City", self.NCR, "1380100000"),
+            ("Quezon City", self.NCR, "1381300000"), ("San Juan City", self.NCR, "1381400000"),
+            ("Quezon", "0405600000", None), ("Cebu", "0702200000", None)])   # City の付かない名前は州のまま
+        self.assertEqual(st["status"], "read")
+
+    def test_決まらない市は州に広げない(self):
+        rows, st = self.signal("Naga City")   # Camarines Sur と Cebu にある
+        self.assertEqual([(r["province_code"], r["city_code"]) for r in rows], [(None, None)])
+        self.assertEqual(st["unplaced"], 1)
 
 
 ROSAL = Path(__file__).parent.parent / "data" / "tcb" / "2026-10.jsonl"
