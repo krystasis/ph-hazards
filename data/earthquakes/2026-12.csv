@@ -1246,7 +1246,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261224T1512_17.45_120.5,2026-12-24T15:12:00+08:00,17.45,120.5,34.0,1.7,003 km West of Nagbukel (Ilocos Sur),2026_Earthquake_Information/December/2026_1224_071201_B2.html
 20261224T1547_7.69_126.71,2026-12-24T15:47:00+08:00,7.69,126.71,19.0,3.4,021 km N 52° E of Baganga (Davao Oriental),2026_Earthquake_Information/December/2026_1224_074718_B2.html
 20261224T1550_15.45_120.35,2026-12-24T15:50:00+08:00,15.45,120.35,29.0,1.6,012 km S 75° W of San Jose (Tarlac),2026_Earthquake_Information/December/2026_1224_075039_B2.html
-20261224T1624_17.77_122.65,2026-12-24T16:24:00+08:00,17.77,122.65,33.0,2.3,061 km N 46° E of Maconacon (Isabela),2026_Earthquake_Information/December/2026_1224_082435_B1.html
+20261224T1624_17.77_122.61,2026-12-24T16:24:00+08:00,17.77,122.61,52.0,2.5,058 km N 43° E of Maconacon (Isabela),2026_Earthquake_Information/December/2026_1224_082435_B2.html
 20261224T1632_11.76_125.44,2026-12-24T16:32:00+08:00,11.76,125.44,31.0,1.5,001 km N 79° W of San Julian (Eastern Samar),2026_Earthquake_Information/December/2026_1224_083210_B1.html
 20261224T1706_15.26_119.89,2026-12-24T17:06:00+08:00,15.26,119.89,23.0,2.8,013 km S 51° W of Iba (Zambales),2026_Earthquake_Information/December/2026_1224_090629_B2.html
 20261224T1803_10.41_123.17,2026-12-24T18:03:00+08:00,10.41,123.17,3.0,2.6,006 km N 67° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1224_100339_B2.html
@@ -1306,3 +1306,4 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261225T1051_19.01_121.17,2026-12-25T10:51:00+08:00,19.01,121.17,13.0,1.9,012 km S 20° W of Dalupiri Island (Calayan) (Cagayan),2026_Earthquake_Information/December/2026_1225_025145_B1.html
 20261225T1103_8.62_125.76,2026-12-25T11:03:00+08:00,8.62,125.76,16.0,2.0,010 km S 02° E of City Of Bayugan (Agusan Del Sur),2026_Earthquake_Information/December/2026_1225_030318_B1.html
 20261225T1112_10.42_123.18,2026-12-25T11:12:00+08:00,10.42,123.18,7.0,3.0,005 km N 45° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1225_031221_B2F.html
+20261225T1226_5.63_125.05,2026-12-25T12:26:00+08:00,5.63,125.05,28.0,1.9,027 km S 12° E of Maasim (Sarangani),2026_Earthquake_Information/December/2026_1225_042643_B1F.html
