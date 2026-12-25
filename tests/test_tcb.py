@@ -227,6 +227,46 @@ class RealSignals(unittest.TestCase):
         self.assertEqual(got["10-24T05"][1], [(1, 1)])
 
 
+class PortionTowns(unittest.TestCase):
+    """括弧の中の町と親の「州の一部」、括弧が全部か(towns / closed)。"""
+
+    def part(self, text: str, n: int = 0) -> tuple[list[str], bool]:
+        rows, _ = tcb_parse.read_signals("TCWS No. 3\n" + text)
+        r = [r for r in rows if r["area_kind"] == "portion"][n]
+        return r["towns"], r["closed"]
+
+    def test_括弧の町と別に書かれた町を分ける(self):
+        self.assertEqual(self.part("the northern portion of Cagayan (Santa Ana, Gonzaga)"), (["0201514000", "0201523000"], True))
+        rows, _ = tcb_parse.read_signals("TCWS No. 2\nPolillo Islands and General Nakar")
+        self.assertEqual([(r["area"], r["area_kind"], r["towns"], r["closed"]) for r in rows],
+                         [("Polillo Islands", "portion", None, False), ("General Nakar", "city", None, False)])
+        # 同じ段・同じ州に両方あっても、別に書かれた Gattaran は一部の町に混ざらない
+        self.assertEqual(self.part("the northern portion of Cagayan (Santa Ana and Gonzaga), and Gattaran"), (["0201514000", "0201523000"], True))
+
+    def test_迷ったら全部とは読まない(self):
+        ana = "0201523000"
+        for inner in ("Santa Ana, Atlantis", "including Santa Ana", "Santa Ana, etc.", "Santa Ana and other nearby towns", "particularly Santa Ana",
+                      "Santa Ana (coastal barangays), Gonzaga", "Santa Ana, Gonzagaa", "Santa Ana Gonzaga", "Santa Ana, Fuga Is.", "Santa Ana, San Juan", "-"):
+            towns, closed = self.part(f"the northern portion of Cagayan ({inner})")
+            self.assertFalse(closed, inner)
+        self.assertEqual(self.part("the northern portion of Cagayan (Santa Ana, Atlantis)"), ([ana], False))   # 当たった分は残す
+        for text in ("the northern portion of Cagayan", "the northern portion of Cagayan including Santa Ana", "Polillo Islands",
+                     "the northern portion of Cagayan, particularly Santa Ana"):
+            self.assertEqual(self.part(text), (None, False), text)
+        self.assertFalse(self.part("the rest of Cagayan (Santa Ana)")[1])
+        self.assertFalse(self.part("the northern portion of Metro Manila (Caloocan, Navotas)")[1])
+        self.assertEqual(self.part("the eastern portion of Babuyan Islands (Babuyan Is., Camiguin Is.)"), ([CALAYAN], False))   # 島の名前
+        # ほかの所が読み切れていない公報と、同じ名前が 2 回出た一部
+        self.assertFalse(self.part("the northern portion of Cagayan (Santa Ana), Atlantis")[1])
+        self.assertEqual(self.part("the northern portion of Cagayan (Santa Ana), the northern portion of Cagayan (Gonzaga)"), (["0201514000", ana], False))
+        self.assertEqual(self.part("the northern portion of Cagayan (Santa Ana), the northern portion of Cagayan"), ([ana], False))
+
+    def test_複数の州と独立市(self):
+        text = "the northern portion of Cagayan (Santa Ana), the northern portion of Apayao (Luna, Flora) and the central portion of Cebu (Cebu City, Talisay City)"
+        self.assertEqual([self.part(text, n) for n in range(3)], [
+            (["0201523000"], True), (["1408103000", "1408105000"], True), (["0702250000", "0730600000"], True)])
+
+
 class SignalLevel(unittest.TestCase):
     HEAD = "Tropical Cyclone Wind Signal no.\n\nAffected Areas\n\nLuzon\n\nBatanes\n\nMeteorological Condition\n\n"
 
@@ -305,18 +345,34 @@ class Export(unittest.TestCase):
         self.assertFalse({(k[0],) for k in t["cyclone_signals"]} - set(t["cyclone_signal_status"]))
         con = sqlite3.connect(":memory:")
         con.executescript((Path(export.__file__).parent / "schema.sql").read_text(encoding="utf-8"))
-        shape = lambda: con.execute("SELECT sql FROM sqlite_master WHERE name = 'cyclone_signal_status'").fetchone()[0].split()  # noqa: E731
+        made = ("cyclone_signal_status", "cyclone_signal_parts")
+        shape = lambda: [con.execute("SELECT sql FROM sqlite_master WHERE name = ?", (n,)).fetchone()[0].split() for n in made]  # noqa: E731
         want = shape()
         self.addCleanup(con.close)
-        con.execute("DROP TABLE cyclone_signal_status")
+        for n in made:
+            con.execute(f"DROP TABLE {n}")
         manifest: dict = {}
-        for table in (*export.SOURCE_TABLES["pagasa-tcb"][1:], "cyclone_signal_status"):
+        for table in (*export.SOURCE_TABLES["pagasa-tcb"][1:], *made):
             u = export._rowhash_unit(table, t, manifest)
             con.executescript("\n".join(u.statements))
             u.apply(manifest)
             self.assertEqual(con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0], len(t[table]))
             self.assertEqual(export._rowhash_unit(table, t, manifest).statements, [])   # 変わらなければ何も送らない
         self.assertEqual(shape(), want)
+
+    def test_州の一部の町の表は親の行と結べて_今の表を変えない(self):
+        from db import export
+        t = {name: {} for name in export.COLUMNS}
+        export.cyclone_tables(ROSAL.parent.parent, t)
+        parts, signals = t["cyclone_signal_parts"], t["cyclone_signals"]
+        rosal = {k[0] for k in signals if k[0] in {json.loads(ln)["sha"] for ln in ROSAL.read_text(encoding="utf-8").splitlines()}}
+        parts = {k: r for k, r in parts.items() if k[0] in rosal}
+        self.assertEqual((len(parts), sum(r["closed"] == "1" for r in parts.values())), (36, 26))
+        for k, r in parts.items():
+            self.assertEqual((signals[k]["area_kind"], set(r)), ("portion", set(export.COLUMNS["cyclone_signal_parts"])))
+            named = {s["city_code"] for j, s in signals.items() if j[:2] == k[:2] and s["area_kind"] == "city"}
+            self.assertLessEqual(set(json.loads(r["towns_json"])), named)
+        self.assertEqual({tuple(r) for r in signals.values()}, {tuple(export.COLUMNS["cyclone_signals"])})   # 列を足していない = 326 行を送り直さない
 
 
 class Save(unittest.TestCase):

@@ -245,6 +245,19 @@ CREATE TABLE IF NOT EXISTS cyclone_signal_status (
   sha TEXT PRIMARY KEY, status TEXT NOT NULL, basis TEXT, blocks INTEGER, blocks_read INTEGER, unplaced INTEGER, detail_json TEXT
 ) WITHOUT ROWID;
 
+-- 括弧の付いた「州の一部」の行(「the northern portion of Cagayan (Santa Ana, Gonzaga)」)ごとに、括弧の中の市町。
+-- (sha, signal, area) は cyclone_signals の**親の行**(area_kind = portion)と同じ値。
+--   towns_json = 括弧の中の市町コードの配列。同じ段に別に書かれた町(「Polillo Islands and General Nakar」の General Nakar)は入らない
+--   closed     = 1: 括弧の中が州の町の名前だけの列で、**その町で全部と読める**。ここに無い町はこの一部に入らない
+--                0: 分からない(島の名前・当たらない名前・例を示す語・括弧の中の括弧・読み切れていない公報)。towns_json は「少なくとも」
+-- **行が無い = 分からない**(括弧の無い一部、まだ送っていない公報)。closed = 0 と同じに扱う。
+-- 「全部と読める」は書き方からの推定で、PAGASA が全部と明記しているわけではない(docs/sources/pagasa-tcb.md)。
+-- この表は、送信の単位が自分で CREATE する(db/export.py の SELF_MADE と同じ形に保つ)。
+CREATE TABLE IF NOT EXISTS cyclone_signal_parts (
+  sha TEXT, signal INTEGER, area TEXT, closed INTEGER NOT NULL, towns_json TEXT NOT NULL,
+  PRIMARY KEY (sha, signal, area)
+) WITHOUT ROWID;
+
 -- ================================================================
 -- 土地の危険度(UP NOAH の洪水 100 年・土砂・高潮 SSA4、ODbL 1.0)。docs/sources/noah.md
 -- ================================================================

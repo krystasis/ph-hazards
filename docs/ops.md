@@ -369,3 +369,29 @@ manifest ではなく今の一覧に合わせるので、前から残ってい�
 
 残っていても害は無い: 要約が同じ月は比べもしないので、2 回目からは何も送らない。次の直しのときは、中身を新しい物に入れ替える。
 **次の回より前にマージを戻す(`git revert`)なら何も起きない。送った後に戻すと、前の版がその月を丸ごと入れ直す。**
+
+## 16. 括弧の中の町の表 `cyclone_signal_parts`(2026-12-25 追加)
+
+中身と `closed` の意味は `docs/sources/pagasa-tcb.md`「括弧の中の町」。
+
+`cyclone_signals` に列を足さず、別の表にした。本番の表に列を足した前例が無く、`ALTER` は送信の中に書かない決まり(§12)で、
+手で当てる前にコードが入ると `cyclone_signals` の送信が毎回失敗し、台風の時刻も進まなくなるため。別の表なら:
+
+- `cyclone_signals` の 326 行の要約は変わらない(送り直さない)。
+- 表は最初の送信が自分で作る(`LATE_TABLES`、§13 と同じ)。**main に入れることが、本番の D1 に表を 1 つ作ることを意味する。**入れる前に持ち主の承認を取る。
+- 古いサイトはこの表を読まない。新しいサイトが先に出ても、表・行が無いのは「分からない」なので、今までの安全側の出し方のまま。
+
+最初の送信は 36 行 / 2 文(Rosal の 16 公報)。索引の無い WITHOUT ROWID の表で、SQLite の変更行数は 36(D1 の `rows_written` では未確認)。
+以後は、括弧のある公報 1 つにつき数行。§15 のような移行のファイルは要らない。
+
+### 確かめる
+
+次の回のログに `D1: cyclone_signal_parts 36 行 / 2 文`。D1 で `SELECT closed, COUNT(*) FROM cyclone_signal_parts GROUP BY closed` が 1 → 26、0 → 10
+(後から公報が増えていればその分多い)。
+
+### 止める・戻す
+
+- 送信を止める: Actions の変数と予備の `d1.env` の両方で `D1_CYCLONE_SIGNAL_PARTS=off`。ある行は残る。
+- `closed` を信用できなくなったら、止めてから `UPDATE cyclone_signal_parts SET closed = 0;`。サイトは「分からない」側に戻る。
+- 送り直す・表を作り直すときは、`state/d1-manifest.json` の `cyclone_signal_parts` の鍵を消して push する(§13 と同じ注意。鍵が残ると過去の行を送らない)。
+- `git revert` しても表と行は残る(更新が止まるだけ)。`cyclone_signals` には影響しない。

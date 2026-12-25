@@ -60,6 +60,7 @@ COLUMNS = {
                            "coastal_text", "forecast_json"],
     "cyclone_signals": ["sha", "signal", "area", "area_kind", "province_code", "city_code"],
     "cyclone_signal_status": ["sha", "status", "basis", "blocks", "blocks_read", "unplaced", "detail_json"],
+    "cyclone_signal_parts": ["sha", "signal", "area", "closed", "towns_json"],
     "source_status": ["source", "last_ok", "last_fetch", "note"],
     "source_unit_status": ["source", "unit", "product", "outcome", "checked_at", "ok_at", "item_count", "active_json", "note"],
 }
@@ -73,14 +74,14 @@ KEYS = {
     "daily_quake_counts": ["day"], "regional_outlook": ["region", "issued_at", "day_index"],
     "province_outlook": ["province_code", "issued_at", "day_index"],
     "cyclone_advisories": ["sha"], "cyclone_signals": ["sha", "signal", "area"],
-    "cyclone_signal_status": ["sha"],
+    "cyclone_signal_status": ["sha"], "cyclone_signal_parts": ["sha", "signal", "area"],
 }
 NUMERIC = {"lat", "lon", "depth_km", "mag", "distance_km", "total", "m4_plus", "max_mag", "radius_km", "years",
            "n_m3", "n_m4", "n_m5", "m4_per_year", "p30_m4", "p365_m4", "rwl_m", "dev_24h_m",
            "nhwl_m", "dev_nhwl_m", "rule_curve_m", "dev_rule_curve_m", "wl_m", "alert_m", "alarm_m", "critical_m",
            "alert_level", "year", "n", "lt3", "m3", "m4", "m5", "latest_30d", "latest_30d_max", "day_index", "tmin", "tmax",
            "center_lat", "center_lon", "max_wind_kmh", "gust_kmh", "signal", "n_towns", "item_count",
-           "blocks", "blocks_read", "unplaced", "rain"}
+           "blocks", "blocks_read", "unplaced", "rain", "closed"}
 
 # 追記しかされない表は、行ごとのハッシュを持たずに「どこまで送ったか」だけ覚える(manifest を小さく保つ)。
 WATERMARK = {"river_levels": "time_pht", "cyclone_bulletins": "fetched_utc", "advisories": None, "advisory_cities": None,
@@ -99,13 +100,13 @@ SOURCE_TABLES = {
 }
 OTHER_TABLES = ("hazard_susceptibility",)   # 定期の取得元を持たない表
 # 後から足した表 → その取得元。取得元の時刻と地区別の記録の**後ろ**で送る(失敗しても、ほかの表と時刻を止めない)。
-# どちらも「行が無い = まだ読んでいない・分からない」が読み手との約束なので、時刻より遅れてよい。環境変数 D1_<表の名前>=off で止まる(db/send.py)。
-LATE_TABLES = {"advisory_details": REGIONAL, "cyclone_signal_status": "pagasa-tcb"}
+# どれも「行が無い = まだ読んでいない・分からない」が読み手との約束なので、時刻より遅れてよい。環境変数 D1_<表の名前>=off で止まる(db/send.py)。
+LATE_TABLES = {"advisory_details": REGIONAL, "cyclone_signal_status": "pagasa-tcb", "cyclone_signal_parts": "pagasa-tcb"}
 UNIT_SOURCES = {REGIONAL: [(u, p) for u in REGIONS for p in PRODUCTS]}   # 地区別の記録を持つ取得元と、そろっているべき行
 # 集計の表は、元の地震の付け替え(aliases.json の追加など)で行が消えることがある。manifest にあって今回無い行は D1 からも消す。
-# 台風の 3 表も、解析の直しで行が消えることがある(シグナルの読み違いを直したときなど)。
+# 台風の表も、解析の直しで行が消えることがある(シグナルの読み違いを直したときなど)。
 DELETE_GONE = {"city_quake_years", "city_quake_bands", "city_quake_months", "cyclone_advisories", "cyclone_signals",
-               "cyclone_signal_status"}
+               "cyclone_signal_status", "cyclone_signal_parts"}
 # D1 に残っている行を、manifest ではなく「いまの鍵の一覧」に合わせる表。訂正で event_id が変わった地震の古い行は、
 # manifest からも消えた後だと差分では見つからない。鍵の一覧が変わった回にだけ、一覧に無い行を消す文を 1 つ送る。
 # 主キーが 1 列で、一覧が 1 文(MAX_SQL_BYTES)に余裕で収まる小さな表だけ(big_quakes は 200 行台で約 6 KB)。
@@ -113,6 +114,9 @@ KEEP_ONLY = {"big_quakes", "city_quake_stats"}   # city_quake_stats: 町の唯�
 # 送る単位の先頭で自分で作る表。スキーマを手で当てる前でも送信が止まらないように(db/schema.sql と同じ形に保つ。tests/test_tcb.py)。
 SELF_MADE = {"cyclone_signal_status": """CREATE TABLE IF NOT EXISTS cyclone_signal_status (
   sha TEXT PRIMARY KEY, status TEXT NOT NULL, basis TEXT, blocks INTEGER, blocks_read INTEGER, unplaced INTEGER, detail_json TEXT
+) WITHOUT ROWID;""", "cyclone_signal_parts": """CREATE TABLE IF NOT EXISTS cyclone_signal_parts (
+  sha TEXT, signal INTEGER, area TEXT, closed INTEGER NOT NULL, towns_json TEXT NOT NULL,
+  PRIMARY KEY (sha, signal, area)
 ) WITHOUT ROWID;""", "advisory_details": """CREATE TABLE IF NOT EXISTS advisory_details (
   advisory_id TEXT PRIMARY KEY, likelihood TEXT, level TEXT, rain INTEGER,
   whole_json TEXT NOT NULL, levels_json TEXT NOT NULL, rains_json TEXT NOT NULL, rain_words_json TEXT NOT NULL
@@ -508,7 +512,7 @@ def advisory_details(advisory_id: str, d: dict, seen: str) -> dict:
 
 
 def cyclone_tables(data: Path, t: dict) -> None:
-    """data/tcb → cyclone_advisories / cyclone_signals / cyclone_signal_status。
+    """data/tcb → cyclone_advisories / cyclone_signals / cyclone_signal_status / cyclone_signal_parts。
 
     本文が同じ公報(月をまたいで取り直した物など)は、先に取れた行の sha だけを使う。
     """
@@ -529,6 +533,10 @@ def cyclone_tables(data: Path, t: dict) -> None:
             srow = {"sha": sha, "signal": str(sg["signal"]), "area": sg["area"], "area_kind": sg["area_kind"],
                     "province_code": sg["province_code"] or "", "city_code": sg["city_code"] or ""}
             t["cyclone_signals"][(sha, srow["signal"], srow["area"])] = srow
+            if sg["towns"] is not None:   # 括弧の付いた州の一部だけ
+                t["cyclone_signal_parts"][(sha, srow["signal"], srow["area"])] = {
+                    "sha": sha, "signal": srow["signal"], "area": sg["area"], "closed": str(int(sg["closed"])),
+                    "towns_json": json.dumps(sg["towns"], separators=(",", ":"))}
         st = a["signal_status"]
         t["cyclone_signal_status"][(sha,)] = {
             "sha": sha, **{c: _s(st[c]) for c in ("status", "basis", "blocks", "blocks_read", "unplaced")},
