@@ -301,7 +301,7 @@ class Send(Case):
 class LateTables(Case):
     """後から足した表(LATE_TABLES)は、失敗しても・止めても、ほかの表と時刻を止めない。"""
 
-    TABLES = ("advisory_details", "cyclone_signal_status")
+    TABLES = ("advisory_details", "cyclone_signal_status", "cyclone_signal_parts")
 
     def setUp(self):
         super().setUp()
@@ -317,13 +317,13 @@ class LateTables(Case):
 
     def test_failure_holds_nothing_else(self):
         keys = [u.key for u in self.units() if not u.backlog]
-        self.assertEqual(tuple(keys[-2:]), self.TABLES)
+        self.assertEqual(tuple(keys[-3:]), self.TABLES)
         self.assertEqual(self.send(fail="INTO advisory_details"), "failed")
         self.assertEqual((self.status()[0], self.status(EQ)[0], self.consistent()["ok_at"]), (self.now.isoformat(),) * 3)
         self.assertGreater(min(map(self.count, ("cyclone_signals", "earthquakes", "province_outlook"))), 0)
-        self.assertEqual([self.count(t) for t in self.TABLES], [0, 0])
+        self.assertEqual([self.count(t) for t in self.TABLES], [0, 0, 0])
         self.assertEqual(self.send(), "done")                    # 次の回は残りだけ送る
-        self.assertEqual([self.count(t) for t in self.TABLES], [1, self.count("cyclone_advisories")])
+        self.assertEqual([self.count(t) for t in self.TABLES], [1, self.count("cyclone_advisories"), 36])
         self.assertEqual([u.key for u in self.units() if u.statements], [])
 
     def test_switches(self):
@@ -337,7 +337,7 @@ class LateTables(Case):
         self.assertEqual(self.send(units=self.units(skip=frozenset(self.TABLES))), "done")
         self.assertFalse(set(self.TABLES) & set(self.manifest))
         self.assertEqual(self.send(), "done")                    # 戻せば、止めていた間の分も送る
-        self.assertEqual([self.count(t) for t in self.TABLES], [1, self.count("cyclone_advisories")])
+        self.assertEqual([self.count(t) for t in self.TABLES], [1, self.count("cyclone_advisories"), 36])
 
 
 class WithoutTable(Case):

@@ -252,6 +252,31 @@ def _towns(inner: str) -> list[str]:
     return out
 
 
+_ISLAND_NAME = re.compile(r"\bIs\b|\bIslands?\b|\bIsles?\b", re.I)
+
+
+def _listed(inner: str, place, g: Gazetteer) -> tuple[list[str], bool]:
+    """州 place の一部に付いた括弧の中 → (当たった市町コード, その町で全部と読めるか)。
+
+    全部と読むのは、括弧の中が**州の中の町の名前だけ**の列のとき。「including」「particularly」「etc」「other towns」などの語は町の名前に
+    当たらないので、語の一覧を持たなくても外れる。綴りの近さで当てた名前・島の名前・括弧の中の括弧・隣の州の同じ名前の町があるときも、全部とは読まない。
+    """
+    codes: set[str] = set()
+    names = _towns(inner)
+    closed = bool(names) and place is not None and not re.search(r"[()\[\]]", inner)
+    for t in names:
+        c = g.city(t, province=place) if place else g.city(t)
+        if not c:
+            closed = False
+            continue
+        codes.add(c.code)
+        exact = _key(c.name) == _key(t) or (place and g.aliases.get(f"{_key(place.name)}|{_key(t)}") == c.code)
+        # PSGC では州の外の独立市(擬似州の名前に括弧が付く)は、PAGASA は元の州の中に書く
+        here = place and (c.province_code == place.code or "(" in getattr(g.provinces.get(c.province_code), "name", ""))
+        closed = closed and bool(exact and here) and not _ISLAND_NAME.search(t)
+    return sorted(codes), closed
+
+
 def _province(name: str, g: Gazetteer):
     """州名(「mainland Cagayan」「Metro Manila」も)→ (Place か None, province_code)。"""
     n = re.sub(r"^mainland\s+", "", name.strip(), flags=re.I)
@@ -299,7 +324,11 @@ def parse_signals(section: str, gaz: Gazetteer | None = None) -> list[dict]:
 
 
 def read_signals(section: str, gaz: Gazetteer | None = None, signal_html: list[str] | None = None) -> tuple[list[dict], dict]:
-    """「Wind Signal」の欄 → ([{signal, area, area_kind, province_code, city_code}], 読めたかどうか)。
+    """「Wind Signal」の欄 → ([{signal, area, area_kind, province_code, city_code, towns, closed}], 読めたかどうか)。
+
+    towns / closed は括弧の付いた州の一部の行だけの物(ほかの行は None / False)。towns = 括弧の中の市町コード、
+    closed = **その町で全部と読める**(`_listed`。迷ったら False)。島々の一部・「the rest of」・同じ段に同じ名前が 2 回出た物・
+    status が read でない公報は、いつも False。
 
     2 つ目は {status, basis, blocks, blocks_read, unplaced, detail}。**行が 0 のときに「シグナルなし」と「読めない」を分ける**ための物:
     - status: none = 欄の全体が「No Tropical Cyclone Wind Signal」の 1 文だけ / read = 全部の段の段階と地域が読め、全部の地域が場所に当たった /
@@ -331,18 +360,21 @@ def read_signals(section: str, gaz: Gazetteer | None = None, signal_html: list[s
     bare = [m for m in marks if not m.group(1)]
     fragments = dict(zip((m.start() for m in bare), signal_html)) if signal_html and len(signal_html) == len(bare) else {}
     out: list[dict] = []
-    seen: set[tuple] = set()
+    seen: dict[tuple, dict] = {}
     detail: list[dict] = []
 
-    def add(sig: int, area: str, kind: str, prov: str | None, city: str | None, prov_name: str = "") -> None:
+    def add(sig: int, area: str, kind: str, prov: str | None, city: str | None, prov_name: str = "") -> tuple[dict, bool]:
+        """(行, 新しく足したか)。同じ段に同じ名前がもうあれば、その行を返す(括弧が 2 つに分かれるので、全部とは読まない)。"""
         key = (sig, area)
         if key in seen and prov_name:
             area = f"{area}, {prov_name}"
             key = (sig, area)
         if key in seen:
-            return
-        seen.add(key)
-        out.append({"signal": sig, "area": area, "area_kind": kind, "province_code": prov, "city_code": city})
+            seen[key]["closed"] = False
+            return seen[key], False
+        seen[key] = {"signal": sig, "area": area, "area_kind": kind, "province_code": prov, "city_code": city, "towns": None, "closed": False}
+        out.append(seen[key])
+        return seen[key], True
 
     for i, m in enumerate(marks):
         block = section[m.end(): marks[i + 1].start() if i + 1 < len(marks) else len(section)]
@@ -355,6 +387,9 @@ def read_signals(section: str, gaz: Gazetteer | None = None, signal_html: list[s
     unplaced = sum(1 for r in out if not r["city_code"] and (r["area_kind"] == "city" or not r["province_code"]))
     bases = {d["basis"] for d in detail if d["basis"]}
     status = "unreadable" if not read else "read" if read == len(detail) and not unplaced else "partial"
+    if status != "read":   # 読めない名前や段があれば、括弧の中も信用しない
+        for r in out:
+            r["closed"] = False
     return out, {"status": status, "basis": bases.pop() if len(bases) == 1 else "mixed" if bases else None,
                  "blocks": len(detail), "blocks_read": read, "unplaced": unplaced, "detail": detail}
 
@@ -380,10 +415,14 @@ def _read_areas(block: str, sig: int, g: Gazetteer, add) -> None:
             if not pcode and (isl := ISLAND_GROUPS.get(_key(pname))):
                 place, pcode = _province(isl, g)
                 town = _island_town(pname, place, g)
-                add(sig, head, "portion", None if rm else pcode, town)
+                row, fresh = add(sig, head, "portion", None if rm else pcode, town)
+                whole = False   # 島々の一部。括弧の中は町ではなく島の名前
             else:
-                add(sig, head, "portion", pcode, None)
+                row, fresh = add(sig, head, "portion", pcode, None)
+                whole = bool(pm) and fresh
             if paren:
+                codes, closed = _listed(paren.group(1), place, g)
+                row["towns"], row["closed"] = sorted({*(row["towns"] or []), *codes}), closed and whole
                 for t in _towns(paren.group(1)):
                     c = g.city(t, province=place) if place else g.city(t)
                     add(sig, t, "city", c.province_code if c else pcode, c.code if c else None,

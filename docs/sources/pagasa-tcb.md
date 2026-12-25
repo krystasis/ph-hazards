@@ -73,9 +73,43 @@ Queenie は全公報が「No Tropical Cyclone Wind Signal」。初めてシグ�
   - 「The rest of Babuyan Islands」→ `portion` で **`province_code` は空**(州の残り全部ではない。下の「the rest of」の決まりに掛けない)
   - 「mainland Cagayan」→ `province`(Calayan も含む形になる。実物では Babuyan Islands がいつも同じか強い段階で一緒に出ている)
   - 州でない名前 → 全国で一意な市町なら `city`。当たらなければ `portion` でコードは空
+- 括弧の付いた州の一部は、括弧の中の市町を `cyclone_signal_parts` にも置く(下)。
 - 市町ページでの段階 = その公報の「city_code が一致する行」「province_code が一致する `province` の行」
   「province_code が一致し area が "the rest of" で始まる `portion` の行」の signal の最大。
   それ以外の `portion` の行(括弧の無い「the southern portion of X」など)は「州の一部に発令」としてだけ出せる。
+
+### 括弧の中の町(`cyclone_signal_parts`、2026-12-25 追加)
+`cyclone_signals` だけでは、「the northern portion of Cagayan (Santa Ana, Gonzaga)」の町(その一部の町)と、「Polillo Islands and General Nakar」の
+General Nakar(別に書かれた町)が区別できない。括弧の付いた `portion` の行ごとに 1 行、同じ (sha, signal, area) で
+`towns_json`(括弧の中の市町コード)と `closed` を持つ。
+
+保存してある 33 公報のうち、シグナルの出た 16 公報(Rosal だけ)で数えた。括弧は 36 個(違う文は 13 通り)で、全部「<方角> portion(s) of X (…)」の後ろ:
+
+| 書き方 | 数 | 例 | closed |
+|---|---|---|---|
+| 州の一部 + 町の名前だけの列 | 26 | `the northern portion of Apayao (Calanasan, Luna, Santa Marcela, Flora, Pudtol)` | 1 |
+| 島々の一部 + 島の名前の列 | 10 | `the northeastern portion of Babuyan Islands (Babuyan Is.)` | 0 |
+| 括弧の中に including / particularly / such as / etc など | 0 | (見ていない) | 0 |
+| 括弧の無い州の一部 | 0 | (見ていない) | 行なし |
+
+ほかに括弧の無い「Babuyan Islands」4、「The rest of Babuyan Islands」7(行なし)。「including」は括弧の外に 3 回(`Cagayan including Babuyan Islands` が 2、
+`… (…, Lasam) including Babuyan Islands` が 1)で、後ろの島々は別の行になる。「the rest of <州>」と「Polillo Islands」は、シグナルの欄の実物には無い。
+
+**PAGASA が「括弧の町で全部」と明記した文は、保存した本文の中に無い。** 全部と読むのは次からの推定で、台風 1 つの実物しか無い:
+- 同じ「the northeastern portion of Isabela」に、8 町の公報と 6 町の公報がある。範囲を決めているのは方角の語でなく括弧の列。
+- 17 町まで省かずに並べている。「northern portion of Cagayan」の 17 町は、北から順に並べた町(別に書かれた Calayan を除く)の先頭 17 とちょうど同じ。
+  Ilocos Norte の 9 町と Apayao の 5 町も、北側の町が抜けずに並ぶ(PSGC の代表点で比べた)。
+- 例だと示す語が 1 つも無い。
+
+`closed = 1` の条件(`tcb_parse._listed` と `read_signals`。1 つでも外れたら 0):
+- 親が「<方角> portion(s) of <州>」(島々・「the rest of」・Metro Manila ではない)
+- 括弧の中の名前が全部、その州の町(か、近くの独立市)の名前とそのまま一致する。綴りの近さで当てた物、島の名前、隣の州の同名の町は外す。
+  例を示す語は町の名前に当たらないので、ここで外れる
+- 括弧の中に括弧が無い。同じ段に同じ書き方の一部が 2 回出ていない
+- 公報の全部が読めている(`cyclone_signal_status` が `read`)
+
+読み手の決まり: **行が無い・`closed = 0` は「分からない」**。`closed = 1` で `towns_json` に無い町だけを「この一部に入らない」と言ってよい。
+次の台風の公報で例を示す書き方や、括弧に無い町が後で同じ一部と書かれる例を見たら、条件を見直す。
 
 ## 判断
 - 30 分間隔(最小 29 分)。公報の発表は 3〜6 時間ごと。

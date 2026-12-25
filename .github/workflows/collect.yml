@@ -82,6 +82,7 @@ jobs:
           D1_UNIT_STATUS: ${{ vars.D1_UNIT_STATUS }}   # リポジトリ変数を off にすると地区別の記録だけ止まる(docs/ops.md §12)
           D1_ADVISORY_DETAILS: ${{ vars.D1_ADVISORY_DETAILS }}             # 同じく、その表だけ止まる(docs/ops.md §13)
           D1_CYCLONE_SIGNAL_STATUS: ${{ vars.D1_CYCLONE_SIGNAL_STATUS }}   # 同じく
+          D1_CYCLONE_SIGNAL_PARTS: ${{ vars.D1_CYCLONE_SIGNAL_PARTS }}     # 同じく(§16)
         run: python3 -m db.send data
 
       # 送れたところまでの manifest と、その日に書いた行数。次の回がここから続ける。

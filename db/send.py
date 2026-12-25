@@ -23,7 +23,7 @@
           D1_DAILY_BUDGET / D1_FRESH_RESERVE / D1_EQ_ROWS_PER_RUN
           PH_HAZARDS_EXPORT_CACHE(書き出しの要約の置き場。無ければ毎回全部読む。db/cache.py)
           D1_UNIT_STATUS=off で地区別の記録だけ送るのを止める(ほかの表には影響しない。docs/ops.md §12)
-          D1_ADVISORY_DETAILS=off / D1_CYCLONE_SIGNAL_STATUS=off も同じく、その表だけ止める(docs/ops.md §13)
+          D1_ADVISORY_DETAILS=off / D1_CYCLONE_SIGNAL_STATUS=off / D1_CYCLONE_SIGNAL_PARTS=off も同じく、その表だけ止める(docs/ops.md §13)
 """
 from __future__ import annotations
 

@@ -74,6 +74,7 @@ queries = {
     "公報の市町のシグナル": ("select signal, area from cyclone_signals where city_code=? and sha=?", (city, "x")),
     "公報のシグナル全部": ("select * from cyclone_signals where sha=? order by signal desc", ("x",)),
     "公報のシグナルを読めたか": ("select status, basis, detail_json from cyclone_signal_status where sha=?", ("x",)),
+    "公報の州の一部の町": ("select signal, area, closed, towns_json from cyclone_signal_parts where sha=? limit 80", ("x",)),
     "消えた集計行の削除(主キーの OR)": ("delete from city_quake_years where (city_code = ? and year = 2019) or (city_code = ? and year = 2020)", (city, city)),
 }
 # 土地の危険度(NOAH): 市町ページは主キーの先頭で最大 3 行。中身も確かめる(区分の値・率の合計・CSV と同じ行数)
