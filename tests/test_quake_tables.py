@@ -4,6 +4,7 @@
 """
 import csv
 import json
+import sqlite3
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -12,6 +13,7 @@ from unittest import mock
 
 from collector import phivolcs_eq, run
 from db.export import COLUMNS, MONTHS_KEPT, build, diff, plan, quake_aggregates
+from db.send import SendError, Usage, send
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -152,6 +154,89 @@ class Windows(unittest.TestCase):
         self.assertIn("DELETE FROM city_quake_years WHERE (city_code = '0102801000' AND year = 2025);", units["city_quake_years"].statements)
         self.assertIn("DELETE FROM city_quake_bands WHERE (city_code = '0102801000');", units["city_quake_bands"].statements)
         self.assertIn("DELETE FROM city_quake_months WHERE (city_code = '0102801000' AND month = '2025-01');", units["city_quake_months"].statements)
+
+
+class BigQuakes(unittest.TestCase):
+    """訂正で event_id が変わった大きい地震の、古い行を D1 に残さない。"""
+    OLD, NEW, OTHER = "20261224T0512_7.60_125.70", "20261224T0513_7.62_125.77", "20260901T0100_12.40_124.70"
+
+    def _t(self, **mags):
+        t = {n: {} for n in COLUMNS}
+        for eid, mag in mags.items():
+            t["big_quakes"][(eid,)] = {**dict.fromkeys(COLUMNS["big_quakes"], ""), "event_id": eid, "location": "x", "mag": str(mag),
+                                       "occurred_at": f"{eid[:4]}-{eid[4:6]}-{eid[6:8]}T00:00:00+08:00"}
+        return t
+
+    def _unit(self, t, manifest):
+        return next(u for u in plan(t, manifest) if u.key == "big_quakes")
+
+    def _db(self):
+        con = sqlite3.connect(":memory:")
+        self.addCleanup(con.close)
+        con.executescript((Path(__file__).parents[1] / "db" / "schema.sql").read_text(encoding="utf-8"))
+        return con
+
+    def _ids(self, con):
+        return [r[0] for r in con.execute("SELECT event_id FROM big_quakes ORDER BY event_id")]
+
+    def _send(self, con, t, manifest):
+        u = self._unit(t, manifest)
+        for s in u.statements:
+            con.execute(s)
+        u.apply(manifest)
+        return u
+
+    def test_corrected_quake_replaces_the_old_row(self):
+        con, m = self._db(), {}
+        self._send(con, self._t(**{self.OTHER: 5.9, self.OLD: 6.0}), m)
+        u = self._send(con, self._t(**{self.OTHER: 5.9, self.NEW: 5.8}), m)
+        self.assertEqual([s.split()[0] for s in u.statements], ["INSERT", "DELETE"])   # 入れてから消す
+        self.assertEqual(u.rows, 2)
+        self.assertEqual(self._ids(con), [self.OTHER, self.NEW])
+        # M5.5 を下回る訂正: 入れる行は無く、消す文だけ
+        u = self._send(con, self._t(**{self.OTHER: 5.9}), m)
+        self.assertEqual(u.statements, [f"DELETE FROM big_quakes WHERE event_id NOT IN ('{self.OTHER}');"])
+        self.assertEqual(self._ids(con), [self.OTHER])
+
+    def test_leftover_unknown_to_the_manifest_goes_once(self):
+        """前の版の manifest(_keys が無い)には残りの行が載っていない。最初の回で消え、次の回は何も送らない。"""
+        con, m, t = self._db(), {}, self._t(**{self.OTHER: 5.9})
+        self._send(con, self._t(**{self.OTHER: 5.9, self.OLD: 6.0}), {})
+        self._send(con, t, m)
+        con.execute("INSERT INTO big_quakes (event_id, occurred_at, mag, location) VALUES (?, '2026-12-24T05:12:00+08:00', 6.0, 'x')", (self.OLD,))
+        del m["big_quakes"]["_keys"]
+        self.assertEqual(len(self._send(con, t, m).statements), 1)
+        self.assertEqual(self._ids(con), [self.OTHER])
+        self.assertEqual(self._unit(t, m).statements, [])
+
+    def test_same_ids_do_not_sweep(self):
+        _, m, _ = diff(self._t(**{self.OTHER: 5.9}), {})
+        u = self._unit(self._t(**{self.OTHER: 6.1}), m)   # 値だけの訂正
+        self.assertEqual([s.split()[0] for s in u.statements], ["INSERT"])
+
+    def test_no_rows_never_empties_the_table(self):
+        _, m, _ = diff(self._t(**{self.OTHER: 5.9}), {})
+        self.assertEqual(self._unit(self._t(), m).statements, [])
+
+    def test_failure_between_the_two_statements_is_retried(self):
+        con, m = self._db(), {}
+        self._send(con, self._t(**{self.OLD: 6.0}), m)
+        before, t = json.dumps(m), self._t(**{self.NEW: 5.8})
+        calls = []
+
+        class Down:
+            def execute(self, sql):
+                calls.append(sql)
+                if len(calls) == 2:
+                    raise SendError("down")
+                return con.execute(sql).rowcount
+
+        quiet = dict(log=lambda *_: None)
+        self.assertEqual(send([self._unit(t, m)], Down(), m, Usage(None), **quiet), "failed")
+        self.assertEqual(json.dumps(m), before)               # manifest は進まない
+        self.assertEqual(self._ids(con), [self.OLD, self.NEW])
+        self.assertEqual(send([self._unit(t, m)], Down(), m, Usage(None), **quiet), "done")
+        self.assertEqual(self._ids(con), [self.NEW])
 
 
 if __name__ == "__main__":
