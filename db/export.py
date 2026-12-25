@@ -106,6 +106,10 @@ UNIT_SOURCES = {REGIONAL: [(u, p) for u in REGIONS for p in PRODUCTS]}   # 地�
 # 台風の 3 表も、解析の直しで行が消えることがある(シグナルの読み違いを直したときなど)。
 DELETE_GONE = {"city_quake_years", "city_quake_bands", "city_quake_months", "cyclone_advisories", "cyclone_signals",
                "cyclone_signal_status"}
+# D1 に残っている行を、manifest ではなく「いまの鍵の一覧」に合わせる表。訂正で event_id が変わった地震の古い行は、
+# manifest からも消えた後だと差分では見つからない。鍵の一覧が変わった回にだけ、一覧に無い行を消す文を 1 つ送る。
+# 主キーが 1 列で、一覧が 1 文(MAX_SQL_BYTES)に余裕で収まる小さな表だけ(big_quakes は 200 行台で約 6 KB)。
+KEEP_ONLY = {"big_quakes", "city_quake_stats"}   # city_quake_stats: 町の唯一の地震が訂正で別の町に移ると古い行が残る(約 1,400 行で 20 KB)
 # 送る単位の先頭で自分で作る表。スキーマを手で当てる前でも送信が止まらないように(db/schema.sql と同じ形に保つ。tests/test_tcb.py)。
 SELF_MADE = {"cyclone_signal_status": """CREATE TABLE IF NOT EXISTS cyclone_signal_status (
   sha TEXT PRIMARY KEY, status TEXT NOT NULL, basis TEXT, blocks INTEGER, blocks_read INTEGER, unplaced INTEGER, detail_json TEXT
@@ -737,6 +741,7 @@ def _rowhash_unit(table: str, tables: dict, manifest: dict) -> Unit:
     city_quake_months は窓(最新の地震の月から 24 か月)の外の月を送らない。窓が動いた回(月に 1 回)だけ、
     同じ単位の先頭に「下限より古い月を消す」DELETE を 1 本入れる(下限は manifest の `_since` に覚える)。
     毎回入れないのは、主キーの先頭が city_code なので月だけの範囲 DELETE は表を舐めるから(15 分ごとに舐めない)。
+    KEEP_ONLY の表も同じ考えで、鍵の一覧が変わった回だけ消す文を送る(一覧の要約は manifest の `_keys` に覚える)。
     """
     old = manifest.get(table) or {}
     rows = tables.get(table) or {}   # 古いテストの fixture など、表が無い入力も通す
@@ -757,6 +762,15 @@ def _rowhash_unit(table: str, tables: dict, manifest: dict) -> Unit:
         gone = [k for k in old if not k.startswith("_") and k not in now and not (since and k.split("|")[-1] < since)]
         _delete_keys(table, gone, statements)
     _emit(table, pick, statements)
+    if table in KEEP_ONLY and now:   # 1 行も無いときは消さない(データが読めていないだけかもしれない)
+        keys = sorted(now)
+        digest = hashlib.sha256("\n".join(keys).encode()).hexdigest()[:16]
+        if old.get("_keys") != digest:   # 記録が無い初回もここに来るので、前から残っている行も消える
+            gone = [k for k in old if not k.startswith("_") and k not in now]   # 数えるだけ。消すのは下の 1 文
+            col = KEYS[table][0]
+            # 入れた後に消す。間で失敗しても、訂正後の行が無い時間を作らない(次の回が両方を送り直す)
+            statements.append(f"DELETE FROM {table} WHERE {col} NOT IN ({', '.join(_lit(col, k) for k in keys)});")
+        now["_keys"] = digest
     if statements and table in SELF_MADE:
         statements.insert(0, SELF_MADE[table])
 

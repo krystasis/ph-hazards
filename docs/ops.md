@@ -338,3 +338,11 @@ gh run list --workflow collect.yml -L 200 --json createdAt,event \
   鍵が残ると、もう一度入れたときに「送信済み」と見なして過去の行を送らない(表が無いまま、または新しい行だけになる)。
 - 過去の発表を埋めた後(`docs/sources/pagasa-regional.md`「過去の発表を埋める」)に戻しても、足した町の行は残る(追記だけの表なので消えない)。
 - `state/pagasa-tcb.json` の `signals_unread_first` は、前の版が読まないだけで残してよい。
+
+## 14. `big_quakes` の残りを消す(2026-12-25 追加)
+
+PHIVOLCS の訂正で event_id(時刻 + 緯度経度)が変わると、`big_quakes` には訂正前の行が D1 に残っていた(消えた行を消す対象の表に入っていなかった)。
+今は event_id の一覧が変わった回にだけ、行を入れた後で「一覧に無い行を消す」1 文を送る(`db/export.py` の `KEEP_ONLY`)。
+manifest ではなく今の一覧に合わせるので、前から残っていた行も最初の回に消える。一覧の要約は manifest の `big_quakes._keys`。
+手で掃除し直したいときは、この `_keys` だけを消して push すれば次の回がもう一度送る。一覧が空の回は何も消さない。
+止めるスイッチは無い(戻すなら `git revert`。古い版は `_keys` を読まないだけ)。
