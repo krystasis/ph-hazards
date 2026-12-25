@@ -257,8 +257,19 @@ def _province(name: str, g: Gazetteer):
     n = re.sub(r"^mainland\s+", "", name.strip(), flags=re.I)
     if g.region_code(n) == "1300000000":
         return None, "1300000000"   # Metro Manila は地域コード(province_outlook と同じ扱い)
-    p = g.province(n)
+    p = None if g.written_as_city(n) else g.province(n)   # 「Quezon City」を Quezon 州と読まない(key() は City を落とす)
     return (p, p.code) if p else (None, None)
+
+
+def _town(name: str, place, pcode: str | None, g: Gazetteer):
+    """括弧の中の名前 → 市町。place は親の州、州でなければ(Metro Manila)pcode が地域コード。
+
+    同じ名前の町が全国に複数あると名前だけでは決まらない(「Quezon City」「San Juan City」)ので、親の範囲の中から先に探す。
+    そこに無ければ「〜City」と書かれた市(Basilan の「Isabela City」は PSGC では州の外)、最後に全国で一意な名前。
+    """
+    if place:
+        return g.city(name, province=place) or g.named_city(name)
+    return (g.city(name, region_code=pcode) if pcode else None) or g.named_city(name) or g.city(name)
 
 
 def wind_level(block: str) -> tuple[int | None, str]:
@@ -319,7 +330,7 @@ def read_signals(section: str, gaz: Gazetteer | None = None, signal_html: list[s
       - 「Babuyan Islands」などの島々 → area_kind=portion、province_code は属する州(ISLAND_GROUPS)。
         1 つの町に収まる島々(ISLAND_TOWNS)は city_code も付ける。
         「the rest of <島々>」は**州の残り全部ではない**ので province_code を空にする(上の「the rest of X」と取り違えないように)
-      - 州でない名前 → 市町として全国で一意なら area_kind=city。当たらなければ area_kind=portion でコードは空
+      - 州でない名前 → 「〜City」と書かれた市が 1 つか、市町として全国で一意なら area_kind=city(「Cebu City」は Cebu 州ではない)。当たらなければ area_kind=portion でコードは空
     - 同じ段階に同じ名前が 2 回出たら、2 回目以降は「, 州名」を付けて主キー (sha, signal, area) を分ける。
     """
     marks = list(_SIGNAL.finditer(section))
@@ -385,7 +396,7 @@ def _read_areas(block: str, sig: int, g: Gazetteer, add) -> None:
                 add(sig, head, "portion", pcode, None)
             if paren:
                 for t in _towns(paren.group(1)):
-                    c = g.city(t, province=place) if place else g.city(t)
+                    c = _town(t, place, pcode, g)
                     add(sig, t, "city", c.province_code if c else pcode, c.code if c else None,
                         place.name if place else pname)
             continue
@@ -394,14 +405,14 @@ def _read_areas(block: str, sig: int, g: Gazetteer, add) -> None:
             add(sig, head, "province", pcode, None)
             if paren:   # 「Cagayan (Santa Ana, Gonzaga)」のような書き方も町として拾う
                 for t in _towns(paren.group(1)):
-                    c = g.city(t, province=place) if place else None
+                    c = _town(t, place, pcode, g)
                     add(sig, t, "city", c.province_code if c else pcode, c.code if c else None, head)
             continue
         if (isl := ISLAND_GROUPS.get(_key(head))):
             place, pcode = _province(isl, g)
             add(sig, head, "portion", pcode, _island_town(head, place, g))
             continue
-        c = g.city(head)
+        c = g.named_city(head) or g.city(head)
         if c:
             add(sig, head, "city", c.province_code, c.code)
         else:
