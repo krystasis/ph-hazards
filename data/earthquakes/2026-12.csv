@@ -1248,7 +1248,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261224T1550_15.37_120.32,2026-12-24T15:50:00+08:00,15.37,120.32,26.0,1.6,020 km S 52° W of San Jose (Tarlac),2026_Earthquake_Information/December/2026_1224_075038_B1.html
 20261224T1624_17.77_122.65,2026-12-24T16:24:00+08:00,17.77,122.65,33.0,2.3,061 km N 46° E of Maconacon (Isabela),2026_Earthquake_Information/December/2026_1224_082435_B1.html
 20261224T1632_11.76_125.44,2026-12-24T16:32:00+08:00,11.76,125.44,31.0,1.5,001 km N 79° W of San Julian (Eastern Samar),2026_Earthquake_Information/December/2026_1224_083210_B1.html
-20261224T1706_15.25_119.91,2026-12-24T17:06:00+08:00,15.25,119.91,22.0,2.2,011 km S 37° W of Iba (Zambales),2026_Earthquake_Information/December/2026_1224_090630_B1.html
+20261224T1706_15.26_119.89,2026-12-24T17:06:00+08:00,15.26,119.89,23.0,2.8,013 km S 51° W of Iba (Zambales),2026_Earthquake_Information/December/2026_1224_090629_B2.html
 20261224T1803_10.41_123.17,2026-12-24T18:03:00+08:00,10.41,123.17,3.0,2.6,006 km N 67° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1224_100339_B2.html
 20261224T1956_13.74_120.65,2026-12-24T19:56:00+08:00,13.74,120.65,62.0,1.7,011 km S 12° E of Calatagan (Batangas),2026_Earthquake_Information/December/2026_1224_115631_B1.html
 20261224T2010_16.35_122.14,2026-12-24T20:10:00+08:00,16.35,122.14,17.0,2.1,008 km N 10° E of Casiguran (Aurora),2026_Earthquake_Information/December/2026_1224_121047_B1.html
@@ -1300,3 +1300,4 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261225T0820_18.92_120.69,2026-12-25T08:20:00+08:00,18.92,120.69,12.0,2.4,041 km N 14° W of Pagudpud (Ilocos Norte),2026_Earthquake_Information/December/2026_1225_002031_B1.html
 20261225T0837_15.57_121.19,2026-12-25T08:37:00+08:00,15.57,121.19,34.0,1.6,003 km S 85° E of Laur (Nueva Ecija),2026_Earthquake_Information/December/2026_1225_003756_B1.html
 20261225T0850_9.63_126.71,2026-12-25T08:50:00+08:00,9.63,126.71,33.0,1.7,063 km S 74° E of General Luna (Surigao Del Norte),2026_Earthquake_Information/December/2026_1225_005008_B1.html
+20261225T0917_9.37_126.59,2026-12-25T09:17:00+08:00,9.37,126.59,20.0,1.7,045 km N 77° E of Cortes (Surigao Del Sur),2026_Earthquake_Information/December/2026_1225_011759_B1.html
