@@ -48,6 +48,42 @@
     "note": "Fuga Island is part of Aparri, not Calayan"
   },
   {
+    "province": "Cebu",
+    "written_as": "Cordoba",
+    "is_in": "Cordova",
+    "note": "spelling; the point implied by distance and bearing is Cordova"
+  },
+  {
+    "province": "Quezon",
+    "written_as": "Polilio",
+    "is_in": "Polillo",
+    "note": "misspelling in PHIVOLCS locations; same reference point as Polillo"
+  },
+  {
+    "province": "Batangas",
+    "written_as": "Loob",
+    "is_in": "Lobo",
+    "note": "misspelling in PHIVOLCS locations; same reference point as Lobo"
+  },
+  {
+    "province": "Leyte",
+    "written_as": "Mahalpag",
+    "is_in": "Mahaplag",
+    "note": "misspelling in PHIVOLCS locations; same reference point as Mahaplag"
+  },
+  {
+    "province": "Rizal",
+    "written_as": "Montalban",
+    "is_in": "Rodriguez",
+    "note": "former name of the municipality; same reference point as Rodriguez in PHIVOLCS locations"
+  },
+  {
+    "province": "Sorsogon",
+    "written_as": "Bacon",
+    "is_in": "City of Sorsogon",
+    "note": "former municipality, now part of the city; the point implied by PHIVOLCS locations is in the city"
+  },
+  {
     "province": "Lanao del Sur",
     "written_as": "Bumbaran",
     "is_in": "Amai Manabilang",

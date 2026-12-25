@@ -181,6 +181,50 @@ class EarthquakeLocations(unittest.TestCase):
 
 
 
+class EarthquakeReferencePoints(unittest.TestCase):
+    """基準点の町を、別の町に付けない(2026-12-25 に全件 140,580 行を点検。docs/sources/phivolcs-eq.md)。"""
+
+    def city(self, ref):
+        c = resolve(f"003 km N 07° W of {ref}").city
+        return c and (c.name, c.code)
+
+    def test_州と同じ名前の町に付けない(self):
+        for ref in ("Talim Island (Rizal)", "Taal Volcano Island (San Nicolas / Talisay) (Batangas)",
+                    "Nowhere (Cebu)", "Nowhere (Quezon)", "Nowhere (Leyte)", "Nowhere (Dinagat)", "Nowhere (Dinagat Islands)"):
+            self.assertIsNone(self.city(ref), ref)
+
+    def test_綴りの違いと旧名は書かれた州の町(self):
+        for ref, code in {"Cordoba (Cebu)": "0702220000", "Polilio (Quezon)": "0405636000", "Loob (Batangas)": "0401015000",
+                          "Mahalpag (Leyte)": "0803731000", "Montalban (Rizal)": "0405808000",
+                          "Bacon (Sorsogon)": "0506216000", "Baculin (Davao Oriental)": "1102501000"}.items():
+            self.assertEqual((self.city(ref) or ("", ""))[1], code, ref)
+
+    def test_州の短い書き方(self):
+        for ref, code in {"Loreto (Dinagat)": "1608505000", "San Jose (Dinagat)": "1608506000", "Cagdiano (Dinagat)": "1608502000",
+                          "Dinagat (Dinagat)": "1608503000", "Dapa (Dinagat)": "1606707000"}.items():
+            self.assertEqual((self.city(ref) or ("", ""))[1], code, ref)
+
+    def test_隣の州に同じ名前の町が_2_つあれば当てない(self):
+        self.assertIsNone(self.city("Looc (Oriental Mindoro)"))              # Romblon と Occidental Mindoro
+        self.assertEqual(self.city("Looc (Occidental Mindoro)")[1][:5], "17051")
+        self.assertEqual(self.city("Looc (Romblon)")[1], "1705907000")
+
+    def test_正しい当て方は変わらない(self):
+        for ref, code in {"Balut Island (Municipality Of Sarangani) (Davao Occidental)": "1108605000",
+                          "Dalupiri Island (Calayan)": "0201509000", "Verde Island (Batangas City) (Batangas)": "0401005000",
+                          "San Francisco (Aurora) (Quezon)": "0405642000", "Cebu City (Cebu)": "0730600000",
+                          "Davao City (Davao Del Sur)": "1130700000", "City Of Davao": "1130700000",
+                          "Quezon (Quezon)": "0405637000", "Rizal (Laguna)": "0403423000", "Leyte (Leyte)": "0803729000",
+                          "Governor Generoso (Davao Occidental)": "1102506000", "Santa Catalina (Negros Occidental)": "1804618000",
+                          "Cotabato City (Maguindanao)": "1908703000"}.items():
+            self.assertEqual((self.city(ref) or ("", ""))[1], code, ref)
+
+    def test_州の位置の市は州と読まない(self):
+        p = resolve("003 km N 07° W of Nowhere (Cotabato City)")
+        self.assertIsNone(p.province)
+        self.assertEqual(p.city.code, "1908703000")
+
+
 class Summary(unittest.TestCase):
     """advisory_summary(ホームの地図用の 1 注意報 1 行)は advisory_cities と同じ町・同じ状態を持つ。"""
 
