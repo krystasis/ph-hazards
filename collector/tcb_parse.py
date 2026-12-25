@@ -207,15 +207,30 @@ _PORTION = re.compile(
     r"(?:\s+and\s+(?:extreme\s+)?(?:northern|southern|eastern|western|central|northeastern|northwestern|"
     r"southeastern|southwestern))?)\s+portions?)\s+of\s+(?P<prov>.+)$", re.I)
 _REST = re.compile(r"^(?:the\s+)?rest\s+of\s+(?P<prov>.+)$", re.I)
-# PAGASA が州の代わりに書く島々 → その島々が属する州(地理の事実。PSGC に州として無いので手で持つ)
+# 「northern Cagayan」=「the northern portion of Cagayan」。「〜ern」と central だけ(「South Cotabato」のような州の名前と混ぜない)。
+_DIR = r"(?:(?:north|south)?(?:-?eastern|-?western)|northern|southern|central)"
+_BARE_PORTION = re.compile(rf"^(?:the\s+)?(?:extreme\s+)?{_DIR}(?:\s+and\s+(?:extreme\s+)?{_DIR})?\s+(?P<prov>.+)$", re.I)
+# 「Ticao and Burias Islands」。and の前の名前にも Islands が掛かる。
+_JOINED_ISLANDS = re.compile(r"\b([A-Z][\w-]*(?: [A-Z][\w-]*)?) and ([A-Z][\w-]*(?: [A-Z][\w-]*)?) Islands\b")
+# PAGASA が州の代わりに書く島々 → その島々が属する州(地理の事実。PSGC に州として無いので手で持つ)。
+# **「Island(s)」の付いた名前だけを置く。** 付かない「Cuyo」「Polillo」「Lubang」などは PSGC に同じ名前の町があり、町として読む。
 ISLAND_GROUPS = {
     "babuyanislands": "Cagayan", "polilloislands": "Quezon", "calamianislands": "Palawan", "cuyoislands": "Palawan",
     "kalayaanislands": "Palawan", "camotesislands": "Cebu", "bantayanislands": "Cebu", "buriasisland": "Masbate",
-    "ticaoisland": "Masbate", "siargaoisland": "Surigao del Norte", "siargaoislands": "Surigao del Norte",
-    "bucasgrandeislands": "Surigao del Norte", "caluyaislands": "Antique", "cuyo": "Palawan",
+    "buriasislands": "Masbate", "ticaoisland": "Masbate", "ticaoislands": "Masbate", "siargaoisland": "Surigao del Norte",
+    "siargaoislands": "Surigao del Norte", "bucasgrandeisland": "Surigao del Norte", "bucasgrandeislands": "Surigao del Norte",
+    "caluyaislands": "Antique", "lubangisland": "Occidental Mindoro", "lubangislands": "Occidental Mindoro",
 }
-# 島々がまるごと 1 つの町に入る物 → その町。その町の行として引けるように city_code を付ける。
-ISLAND_TOWNS = {"babuyanislands": "Calayan"}   # Fuga(Aparri)だけは別の町。括弧の中に名前が出れば aliases.json で当たる
+# 島々がまるごと 1 つの町に入る物 → その町。その町の行として引けるように city_code を付ける。複数の町にまたがる島々はここに置かない。
+ISLAND_TOWNS = {
+    "babuyanislands": "Calayan",   # Fuga(Aparri)だけは別の町。括弧の中に名前が出れば aliases.json で当たる
+    "kalayaanislands": "Kalayaan", "caluyaislands": "Caluya", "bucasgrandeisland": "Socorro", "bucasgrandeislands": "Socorro",
+}
+# 全国で 1 つの町の名前だが、別の場所にある大きな島の名前でもある物。単独では町に当てない(_wider)。
+WIDER_ISLANDS = {
+    "panay": "Capiz の町 / Panay 島(4 州)", "samal": "Bataan の町 / Samal 島(Davao)",
+    "panaon": "Misamis Occidental の町 / Panaon 島(Southern Leyte)", "batan": "Aklan の町 / Batan 島(Batanes と Albay)",
+}
 
 
 def _split_top(s: str) -> list[str]:
@@ -253,12 +268,43 @@ def _towns(inner: str) -> list[str]:
 
 
 def _province(name: str, g: Gazetteer):
-    """州名(「mainland Cagayan」「Metro Manila」も)→ (Place か None, province_code)。"""
+    """州名(「mainland Cagayan」「Metro Manila」「Quezon Province」「Mt. Province」も)→ (Place か None, province_code)。"""
     n = re.sub(r"^mainland\s+", "", name.strip(), flags=re.I)
+    n = re.sub(r"^mt\.?\s+province$", "Mountain Province", n, flags=re.I)
+    if not g.province(n):   # 「Mountain Province」はそのままで州の名前
+        n = re.sub(r"\s+province$", "", n, flags=re.I)
     if g.region_code(n) == "1300000000":
         return None, "1300000000"   # Metro Manila は地域コード(province_outlook と同じ扱い)
     p = None if g.written_as_city(n) else g.province(n)   # 「Quezon City」を Quezon 州と読まない(key() は City を落とす)
     return (p, p.code) if p else (None, None)
+
+
+def _bare_portion(head: str, g: Gazetteer):
+    """「northern Cagayan」→ (Place か None, province_code)。その書き方でないか、決められなければ (None, None)。
+
+    「Southern Samar」のように、向きの付いた州が別にある州(Samar・Leyte・Cotabato)は、島や別の州のことかもしれないので読まない。
+    """
+    m = _BARE_PORTION.match(head)
+    place, pcode = _province(m["prov"], g) if m else (None, None)
+    if place and any(k != _key(place.name) and k.endswith(_key(place.name)) for k in (_key(p.name) for p in g.provinces.values())):
+        return None, None
+    return place, pcode
+
+
+def _wider(name: str, g: Gazetteer) -> bool:
+    """町と同じ名前の、町より広い場所があるか。地域(Caraga)、州の名前の頭(Dinagat Islands・Davao del Sur)、島(WIDER_ISLANDS)。
+
+    州とまったく同じ名前(Quezon・Leyte)はここに来る前に州として読んでいる。
+    """
+    k = _key(name)
+    return bool(g.region_code(name)) or k in WIDER_ISLANDS or any(
+        k == _key(" ".join(p.name.split()[:n])) for p in g.provinces.values() if "(" not in p.name for n in range(1, len(p.name.split())))
+
+
+def _split_islands(block: str, g: Gazetteer) -> str:
+    """「Ticao and Burias Islands」→「Ticao Islands and Burias Islands」。両方とも島々として知っている名前のときだけ。"""
+    known = lambda n: f"{_key(n)}islands" in ISLAND_GROUPS or bool(g.province(f"{n} Islands"))  # noqa: E731
+    return _JOINED_ISLANDS.sub(lambda m: f"{m[1]} Islands and {m[2]} Islands" if known(m[1]) and known(m[2]) else m[0], block)
 
 
 def _town(name: str, place, pcode: str | None, g: Gazetteer):
@@ -330,8 +376,12 @@ def read_signals(section: str, gaz: Gazetteer | None = None, signal_html: list[s
       - 「Babuyan Islands」などの島々 → area_kind=portion、province_code は属する州(ISLAND_GROUPS)。
         1 つの町に収まる島々(ISLAND_TOWNS)は city_code も付ける。
         「the rest of <島々>」は**州の残り全部ではない**ので province_code を空にする(上の「the rest of X」と取り違えないように)
+      - 「northern Cagayan」→「the northern portion of Cagayan」と同じ(_bare_portion)
+      - 町と、町より広い場所(地域・州・島)の両方の名前(「Caraga」「Dinagat」)→ 町に当てず、area_kind=portion でコードは空(_wider)。
+        町と読むのは「Caraga (Davao Oriental)」と、州の括弧の中だけ。「Caraga, Davao Oriental」は地域と州の並びと区別できないので場所不明
       - 州でない名前 → 「〜City」と書かれた市が 1 つか、市町として全国で一意なら area_kind=city(「Cebu City」は Cebu 州ではない)。当たらなければ area_kind=portion でコードは空
-    - 同じ段階に同じ名前が 2 回出たら、2 回目以降は「, 州名」を付けて主キー (sha, signal, area) を分ける。
+    - 同じ段階に同じ名前が 2 回出たら、2 回目以降は「, 州名」を付けて主キー (sha, signal, area) を分ける。町と同じ名前の州(か場所不明の名前)が
+      後から出たときは、先に入った町の行に「, 州名」を付ける(州の行を落とすと、州の全体の発令が消える)。
     """
     marks = list(_SIGNAL.finditer(section))
     if not marks:
@@ -342,18 +392,28 @@ def read_signals(section: str, gaz: Gazetteer | None = None, signal_html: list[s
     bare = [m for m in marks if not m.group(1)]
     fragments = dict(zip((m.start() for m in bare), signal_html)) if signal_html and len(signal_html) == len(bare) else {}
     out: list[dict] = []
-    seen: set[tuple] = set()
+    seen: dict[tuple, dict] = {}
     detail: list[dict] = []
 
     def add(sig: int, area: str, kind: str, prov: str | None, city: str | None, prov_name: str = "") -> None:
-        key = (sig, area)
-        if key in seen and prov_name:
-            area = f"{area}, {prov_name}"
-            key = (sig, area)
-        if key in seen:
+        row = {"signal": sig, "area": area, "area_kind": kind, "province_code": prov, "city_code": city}
+        old = seen.get((sig, area))
+        if old and prov_name:
+            row["area"] = f"{area}, {prov_name}"
+        elif old and {**old, "area": area} != row:
+            # 同じ名前の別の場所(Nueva Vizcaya の Quezon 町と Quezon 州)。黙って落とさず、町の行の方に「, 州名」を付けて両方残す。
+            town = old if old["city_code"] else row
+            place = g.provinces.get(town["province_code"] or "")
+            if place:
+                town["area"] = f"{area}, {place.name}"
+            if town is old:
+                del seen[(sig, area)]
+                if seen.setdefault((sig, old["area"]), old) is not old:   # その町は別の書き方でもう入っている
+                    out.remove(old)
+        if (sig, row["area"]) in seen:
             return
-        seen.add(key)
-        out.append({"signal": sig, "area": area, "area_kind": kind, "province_code": prov, "city_code": city})
+        seen[(sig, row["area"])] = row
+        out.append(row)
 
     for i, m in enumerate(marks):
         block = section[m.end(): marks[i + 1].start() if i + 1 < len(marks) else len(section)]
@@ -377,6 +437,7 @@ def _read_areas(block: str, sig: int, g: Gazetteer, add) -> None:
     block = re.sub(r"^\s*Affected Areas\b", "", block, flags=re.I)
     block = _ISLAND_HEAD.sub(", ", block)
     block = re.sub(r"\s+", " ", block).strip(" :,-–")
+    block = _split_islands(block, g)
     for item in _split_top(block):
         item = re.sub(r"^and\s+", "", item, flags=re.I).strip()
         if not item.strip("-– "):   # 「Visayas -」= その島には地域が無い
@@ -412,7 +473,18 @@ def _read_areas(block: str, sig: int, g: Gazetteer, add) -> None:
             place, pcode = _province(isl, g)
             add(sig, head, "portion", pcode, _island_town(head, place, g))
             continue
-        c = g.named_city(head) or g.city(head)
+        place, pcode = _bare_portion(head, g)
+        if pcode:
+            add(sig, head, "portion", pcode, None)
+            for t in _towns(paren.group(1)) if paren else []:
+                c = _town(t, place, pcode, g)
+                add(sig, t, "city", c.province_code if c else pcode, c.code if c else None, place.name if place else head)
+            continue
+        c = g.named_city(head)
+        if not c and (c := g.city(head)) and _wider(head, g):
+            # 町と読むのは「Caraga (Davao Oriental)」だけ。「Caraga, Davao Oriental」は地域と州の並びかもしれない
+            if not paren or _province(paren.group(1), g)[1] != c.province_code:
+                c = None
         if c:
             add(sig, head, "city", c.province_code, c.code)
         else:
