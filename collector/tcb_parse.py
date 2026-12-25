@@ -378,7 +378,7 @@ def read_signals(section: str, gaz: Gazetteer | None = None, signal_html: list[s
         「the rest of <島々>」は**州の残り全部ではない**ので province_code を空にする(上の「the rest of X」と取り違えないように)
       - 「northern Cagayan」→「the northern portion of Cagayan」と同じ(_bare_portion)
       - 町と、町より広い場所(地域・州・島)の両方の名前(「Caraga」「Dinagat」)→ 町に当てず、area_kind=portion でコードは空(_wider)。
-        すぐ後ろに「, 州名」か「(州名)」でその町の州が書いてあれば町
+        町と読むのは「Caraga (Davao Oriental)」と、州の括弧の中だけ。「Caraga, Davao Oriental」は地域と州の並びと区別できないので場所不明
       - 州でない名前 → 「〜City」と書かれた市が 1 つか、市町として全国で一意なら area_kind=city(「Cebu City」は Cebu 州ではない)。当たらなければ area_kind=portion でコードは空
     - 同じ段階に同じ名前が 2 回出たら、2 回目以降は「, 州名」を付けて主キー (sha, signal, area) を分ける。町と同じ名前の州(か場所不明の名前)が
       後から出たときは、先に入った町の行に「, 州名」を付ける(州の行を落とすと、州の全体の発令が消える)。
@@ -438,8 +438,7 @@ def _read_areas(block: str, sig: int, g: Gazetteer, add) -> None:
     block = _ISLAND_HEAD.sub(", ", block)
     block = re.sub(r"\s+", " ", block).strip(" :,-–")
     block = _split_islands(block, g)
-    items = _split_top(block)
-    for i, item in enumerate(items):
+    for item in _split_top(block):
         item = re.sub(r"^and\s+", "", item, flags=re.I).strip()
         if not item.strip("-– "):   # 「Visayas -」= その島には地域が無い
             continue
@@ -483,10 +482,8 @@ def _read_areas(block: str, sig: int, g: Gazetteer, add) -> None:
             continue
         c = g.named_city(head)
         if not c and (c := g.city(head)) and _wider(head, g):
-            after = paren.group(1) if paren else items[i + 1] if i + 1 < len(items) else ""
-            if not paren and not re.search(rf"{re.escape(item)}\s*,\s*{re.escape(after)}", block):   # and で並ぶ物は別の地域
-                after = ""
-            if not after or _province(after, g)[1] != c.province_code:
+            # 町と読むのは「Caraga (Davao Oriental)」だけ。「Caraga, Davao Oriental」は地域と州の並びかもしれない
+            if not paren or _province(paren.group(1), g)[1] != c.province_code:
                 c = None
         if c:
             add(sig, head, "city", c.province_code, c.code)

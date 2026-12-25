@@ -80,9 +80,10 @@ Queenie は全公報が「No Tropical Cyclone Wind Signal」。初めてシグ�
   - 州と同じ名前(Quezon・Isabela・Leyte・Masbate など 20)→ 州の全体。町が別の州にある物(Cotabato・Sarangani・Sultan Kudarat・Aurora・Rizal・Quirino など)も州と読む
   - 同じ段に同じ名前の町と州が出たら両方残す(町の area に「, 州名」)。直す前は、町が先だと州の行が落ちて `read` のままだった
   - 地域と同じ名前は Caraga だけ。州の名前の頭と同じ Dinagat・Davao・Surigao・Zamboanga、別の場所の島と同じ Panay・Samal・Panaon・Batan(`WIDER_ISLANDS`)も同じ扱い:
-    単独では町に当てず、場所不明(`partial`)。「City」が付けば市。直後に「, 州名」か「(州名)」でその町の州があれば町。
-    **「…, Caraga, Davao Oriental, …」が地域と州の並びでも町と読む**(書き方では区別できない)。地域の全州への展開は、PAGASA が地域名で書く実物を見てから
-  - 「Island(s)」の付かない Cuyo・Polillo・Bantayan・Lubang などは町。`ISLAND_GROUPS` には「Island(s)」の付く名前だけを置く
+    単独では町に当てず、場所不明(`partial`)。「City」が付けば市。町と読むのは「Caraga (Davao Oriental)」と、州の括弧の中(「Davao Oriental (Caraga, Manay)」)だけ。
+    「…, Caraga, Davao Oriental, …」は地域と州の並びと区別できないので場所不明。地域の全州への展開は、PAGASA が地域名で書く実物を見てから
+  - 「Island(s)」の付かない Cuyo・Polillo・Bantayan・Lubang などは町。`ISLAND_GROUPS` には「Island(s)」の付く名前だけを置く。
+    Cuyo 島には Magsaysay 町もある。単独の「Cuyo」は Cuyo 町だけに当てる(島々は「Cuyo Islands」と書かれる前提)
   - 複数の町にまたがる「the rest of Polillo Islands」は場所不明のまま。州のコードを付けると「州の残り全部」と読まれる
 - 市町ページでの段階 = その公報の「city_code が一致する行」「province_code が一致する `province` の行」
   「province_code が一致し area が "the rest of" で始まる `portion` の行」の signal の最大。

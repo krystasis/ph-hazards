@@ -305,12 +305,18 @@ class SameNames(unittest.TestCase):
         for name in ("Caraga", "CARAGA", "Caraga Region", "Dinagat", "Davao", "Zamboanga", "Surigao", "Panay", "Samal", "Samal City", "Panaon", "Batan"):
             with self.subTest(name=name):
                 self.assertEqual(self.read(name), ([(name, "portion", None, None)], "partial"))
-        rows, status = self.read("Caraga and Davao Oriental")   # and で並ぶ物は別の地域
-        self.assertEqual((rows[0], status), (("Caraga", "portion", None, None), "partial"))
+        self.assertEqual(self.read("Caraga and Davao Oriental")[1], "partial")
+        for name, prov in {"Caraga": "Davao Oriental", "Dinagat": "Dinagat Islands", "Davao": "Davao del Sur", "Surigao": "Surigao del Norte",
+                           "Zamboanga": "Zamboanga del Sur", "Panay": "Capiz", "Samal": "Bataan", "Panaon": "Misamis Occidental", "Batan": "Aklan"}.items():
+            for text in (f"{name}, {prov}", f"Surigao del Sur, {name}, {prov}, Bohol"):   # 地域と州の並びかもしれない
+                with self.subTest(text=text):
+                    rows, status = self.read(text)
+                    self.assertIn((name, "portion", None, None), rows)
+                    self.assertEqual(status, "partial")
 
-    def test_州が付いていれば町(self):
+    def test_括弧で州が付いていれば町(self):
         town = ("Caraga", "city", "1102500000", "1102504000")
-        for text in ("Caraga, Davao Oriental", "Caraga (Davao Oriental)", "the southern portion of Davao Oriental (Caraga)"):
+        for text in ("Caraga (Davao Oriental)", "Davao Oriental (Caraga, Manay)", "the southern portion of Davao Oriental (Caraga)"):
             with self.subTest(text=text):
                 rows, status = self.read(text)
                 self.assertIn(town, rows)
