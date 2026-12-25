@@ -1243,7 +1243,7 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261224T1320_8.63_125.77,2026-12-24T13:20:00+08:00,8.63,125.77,14.0,2.8,016 km N 80° W of Prosperidad (Agusan Del Sur),2026_Earthquake_Information/December/2026_1224_052003_B2.html
 20261224T1325_10.42_123.18,2026-12-24T13:25:00+08:00,10.42,123.18,1.0,2.7,005 km N 46° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1224_052557_B2.html
 20261224T1418_10.2_124.59,2026-12-24T14:18:00+08:00,10.2,124.59,36.0,1.5,010 km N 24° E of President Carlos P. Garcia (Bohol),2026_Earthquake_Information/December/2026_1224_061836_B1.html
-20261224T1512_17.44_120.5,2026-12-24T15:12:00+08:00,17.44,120.5,33.0,1.6,003 km S 81° W of Nagbukel (Ilocos Sur),2026_Earthquake_Information/December/2026_1224_071201_B1.html
+20261224T1512_17.45_120.5,2026-12-24T15:12:00+08:00,17.45,120.5,34.0,1.7,003 km West of Nagbukel (Ilocos Sur),2026_Earthquake_Information/December/2026_1224_071201_B2.html
 20261224T1547_7.69_126.71,2026-12-24T15:47:00+08:00,7.69,126.71,19.0,3.4,021 km N 52° E of Baganga (Davao Oriental),2026_Earthquake_Information/December/2026_1224_074718_B2.html
 20261224T1550_15.45_120.35,2026-12-24T15:50:00+08:00,15.45,120.35,29.0,1.6,012 km S 75° W of San Jose (Tarlac),2026_Earthquake_Information/December/2026_1224_075039_B2.html
 20261224T1624_17.77_122.65,2026-12-24T16:24:00+08:00,17.77,122.65,33.0,2.3,061 km N 46° E of Maconacon (Isabela),2026_Earthquake_Information/December/2026_1224_082435_B1.html
@@ -1305,3 +1305,4 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20261225T0944_13.83_120.5,2026-12-25T09:44:00+08:00,13.83,120.5,94.0,2.3,014 km S 87° W of Calatagan (Batangas),2026_Earthquake_Information/December/2026_1225_014446_B1.html
 20261225T1051_19.01_121.17,2026-12-25T10:51:00+08:00,19.01,121.17,13.0,1.9,012 km S 20° W of Dalupiri Island (Calayan) (Cagayan),2026_Earthquake_Information/December/2026_1225_025145_B1.html
 20261225T1103_8.62_125.76,2026-12-25T11:03:00+08:00,8.62,125.76,16.0,2.0,010 km S 02° E of City Of Bayugan (Agusan Del Sur),2026_Earthquake_Information/December/2026_1225_030318_B1.html
+20261225T1112_10.43_123.18,2026-12-25T11:12:00+08:00,10.43,123.18,4.0,2.1,007 km N 37° W of City Of Canlaon (Negros Oriental),2026_Earthquake_Information/December/2026_1225_031221_B1.html
