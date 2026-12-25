@@ -66,11 +66,27 @@
 
 - 正しいと確かめて変えなかった物: Baculin (Davao Oriental) 42 件 → Baganga(バランガイ。基準点は町の中心から約 15 km 南)、Bacon (Sorsogon) 6 件 → Sorsogon City(旧町)、
   州の書き間違い(Governor Generoso (Davao Occidental) など)と、Dinagat が Surigao del Norte だった頃の書き方。
-- 過去の行は、変わった 106 行だけを D1 へ送る(`db/eq_moved.json`、docs/ops.md §15)。
+- 過去の行は、変わった 106 行だけを D1 へ送った(docs/ops.md §15。2026-12-25 に送信済み)。
 - `province_code` は変えていない。「(Dinagat)」「(Maguindanao)」のような短い・古い州名では空のまま。
 
+### 「〜 City」と書かれた市 — 2026-12-25 に追加
+`gazetteer.city()` は名前から「City」を落として引くので、書かれた州から遠い市・別の地域の市・同名の町がある市は当たらず、空になっていた。
+地震の入口(`places/eq_places.py`)だけで、それで当たらず **「〜 City」「City Of 〜」と書かれていて、その名前の市が全国に 1 つだけのとき**はその市に当てる
+(`named_city()`)。`gazetteer.city()` は変えていないので、注意報・台風・週間予報の名寄せは変わらない。
+
+- 全 140,599 件の前後を比べ、変わったのは 9 件だけ(全部、空 → 市。当て先が変わった行・空になった行は 0)。過去の行はこの 9 行だけを送る(`db/eq_moved.json`)。
+
+| 基準点 | 件数 | 後 | 逆算した基準点 |
+|---|---|---|---|
+| Zamboanga City / City Of Zamboanga (Zamboanga Del Sur) | 3 / 3 | City of Zamboanga | 6.90, 122.08(6 件とも 2 km 以内にそろう) |
+| City Of Isabela (Basilan) | 2 | City of Isabela | 6.71, 121.98(PSGC の座標から 6.5 km) |
+| City Of Santiago | 1 | City of Santiago | 16.70, 121.56(PSGC の座標から 2.8 km) |
+
+- Zamboanga の基準点は PSGC の座標(7.16, 122.16。広い市域の中ほど)から約 30 km 南西にあるが、前から当たっていた州なしの「City Of Zamboanga」4 件の基準点と同じ場所。
+- 同じ名前の市が 2 つあって州も無い「Naga City」「San Fernando City」は当てない。「Isabela (Basilan)」のように市と書かれていない名前もこれでは当てない。
+
 ### 分かっている外れ(2026-12-25、`city_code` は空のまま)
-外れは 232 件(点検の前は 212 件)。下は基準点の位置か名前から当て先の見当が付く主な物。足すと過去の行が変わるので、別の変更でまとめて足す(そのとき `db/eq_moved.json` も作る)。
+外れは 223 件(最初の点検の後は 232 件)。下は基準点の位置か名前から当て先の見当が付く主な物。足すと過去の行が変わるので、別の変更でまとめて足す(そのとき `db/eq_moved.json` も作る)。
 
 | 書き方 | 件数 | 見当 |
 |---|---|---|
@@ -81,7 +97,6 @@
 | Banguingui (Sulu) | 10 | Tongkil(改名前の名前。PSGC のデータは Tongkil) |
 | General Salipada K. Pendatun (Maguindanao Del Sur) | 9 | Gen. S.K. Pendatun |
 | Hinoba | 6 | Hinoba-an(取得元の文が途中で切れている) |
-| City Of Zamboanga / Zamboanga City (Zamboanga Del Sur) | 6 | Zamboanga City |
 | Pandan (Cataduanes) | 5 | Catanduanes の Pandan |
 | City Of Ozamis / Ozamis City (Misamis Occidental) | 4 | City of Ozamiz |
 | Parang (Maguindanao) | 4 | Maguindanao del Norte の Parang |

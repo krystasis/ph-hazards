@@ -1,4 +1,6 @@
-"""名寄せの直しで市町が変わった過去の地震を、変わった行だけ送る(docs/ops.md §15)。db/eq_moved.json を消すときに一緒に消す。"""
+"""名寄せの直しで市町が変わった過去の地震を、変わった行だけ送る(docs/ops.md §15)。db/eq_moved.json を消すときに一緒に消す。
+
+月も町も db/eq_moved.json から選ぶので、中身を次の直しの物に入れ替えてもそのまま通る(古い月が 2 つ以上あるとき)。"""
 import sqlite3
 import tempfile
 import unittest
@@ -15,11 +17,13 @@ QUAKE_TABLES = export.SOURCE_TABLES["phivolcs-eq"]
 
 
 class Sqlite:
+    """fail = 月。その月の地震を書く文で失敗する(集計の表にも同じ日付が出るので、表の名前も見る)。"""
+
     def __init__(self, con, fail: str = ""):
         self.con, self.fail, self.sql = con, fail, []
 
     def execute(self, sql: str) -> int:
-        if self.fail and self.fail in sql:
+        if self.fail and " INTO earthquakes " in sql and f"'{self.fail}-" in sql:
             raise SendError("わざと失敗")
         self.sql.append(sql)
         return max(self.con.execute(sql).rowcount, 0)
@@ -38,10 +42,17 @@ class OnlyMoved(unittest.TestCase):
             (cls.data / "earthquakes" / f"{m}.csv").symlink_to(ROOT / "data" / "earthquakes" / f"{m}.csv")
         cls.new = export.build(cls.data)
         cls.moved = {e: c for e, c in export.MOVED.items() if (e,) in cls.new["earthquakes"]}
-        was = {cls.new["earthquakes"][(e,)]["location"]: c for e, c in cls.moved.items()}   # 当て方は文だけで決まる
+        cls.old = cls.build_before(cls.moved)
+        recent = sorted({r["occurred_at"][:7] for r in cls.new["earthquakes"].values()})[-export.RECENT_MONTHS:]
+        cls.older = sorted(cls.months - set(recent))
+
+    @classmethod
+    def build_before(cls, moved):
+        """moved の地震が、直す前の市町に当たっていたときの表。"""
+        was = {cls.new["earthquakes"][(e,)]["location"]: c for e, c in moved.items()}   # 当て方は文だけで決まる
         now, g = export.resolve, load()
         with mock.patch.object(export, "resolve", lambda s: replace(now(s), city=g.cities.get(was[s])) if s in was else now(s)):
-            cls.old = export.build(cls.data)
+            return export.build(cls.data)
 
     def setUp(self):
         self.con, self.manifest = self.database(self.old)
@@ -73,8 +84,8 @@ class OnlyMoved(unittest.TestCase):
         self.assertEqual(outcome, "done")
         self.assertEqual(sum(u.rows for u in units if u.table == "earthquakes"), len(self.moved))
         self.assertFalse([s for s in sql if s.startswith("DELETE FROM earthquakes")])
-        self.assertEqual({u.table for u in units if u.statements},
-                         {"earthquakes", "city_quake_stats", "city_quake_years", "city_quake_bands", "city_quake_months"})
+        self.assertLessEqual({u.table for u in units if u.statements},
+                             {"earthquakes", "city_quake_stats", "city_quake_years", "city_quake_bands", "city_quake_months"})
         self.assertComplete()
 
     def test_2_回目は何も送らない(self):
@@ -82,32 +93,42 @@ class OnlyMoved(unittest.TestCase):
         self.assertEqual([s for u in export.plan(self.new, self.manifest) for s in u.statements], [])
 
     def test_町の行が無くなった集計は消える(self):
-        rizal = "SELECT count(*) FROM city_quake_stats WHERE city_code = '0403423000'"   # Laguna の Rizal(全部 Talim Island などだった)
-        self.assertEqual(self.con.execute(rizal).fetchone(), (1,))
-        _, _, sql = self.run_once()
+        """直す前だけ地震が付いていた町。いまのデータに 1 件も無い町を借りて作る(中身がどの直しでも確かめられるように)。"""
+        ghost = next(c for c in sorted(load().cities) if (c,) not in self.new["city_quake_stats"])
+        where = self.new["earthquakes"][(min(self.moved),)]["location"]
+        moved = {k[0]: ghost for k, r in self.new["earthquakes"].items() if r["location"] == where}
+        self.con, self.manifest = self.database(self.build_before(moved))
+        stats = f"SELECT count(*) FROM city_quake_stats WHERE city_code = '{ghost}'"
+        self.assertEqual(self.con.execute(stats).fetchone(), (1,))
+        with mock.patch.object(export, "MOVED", moved):
+            _, _, sql = self.run_once()
         self.assertEqual(len([s for s in sql if s.startswith("DELETE FROM city_quake_stats WHERE city_code NOT IN")]), 1)
-        self.assertEqual(self.con.execute(rizal).fetchone(), (0,))
+        self.assertFalse([s for s in sql if s.startswith("DELETE FROM earthquakes")])
+        self.assertEqual(self.con.execute(stats).fetchone(), (0,))
+        self.assertComplete()
 
     def test_確かめられない月は月ごと入れ直す(self):
-        self.manifest["earthquakes"]["months"]["2019-02"] = "x"
+        month, other = self.older[:2]
+        self.manifest["earthquakes"]["months"][month] = "x"
         units = {u.key: u for u in export.plan(self.new, self.manifest)}
-        n = sum(r["occurred_at"].startswith("2019-02") for r in self.new["earthquakes"].values())
-        self.assertEqual(units["earthquakes:2019-02"].rows, n)
-        self.assertTrue(units["earthquakes:2019-02"].statements[0].startswith("DELETE FROM earthquakes WHERE occurred_at >= '2019-02-01'"))
-        self.assertFalse(units["earthquakes:2019-03"].statements[0].startswith("DELETE"))   # ほかの月は巻き込まない
+        n = sum(r["occurred_at"].startswith(month) for r in self.new["earthquakes"].values())
+        self.assertEqual(units[f"earthquakes:{month}"].rows, n)
+        self.assertTrue(units[f"earthquakes:{month}"].statements[0].startswith(f"DELETE FROM earthquakes WHERE occurred_at >= '{month}-01'"))
+        self.assertFalse(units[f"earthquakes:{other}"].statements[0].startswith("DELETE"))   # ほかの月は巻き込まない
         self.run_once()
         self.assertComplete()
 
     def test_移行のデータが無ければ月ごと入れ直す(self):
         with mock.patch.object(export, "MOVED", {}):
-            unit = next(u for u in export.plan(self.new, self.manifest) if u.key == "earthquakes:2019-02")
+            unit = next(u for u in export.plan(self.new, self.manifest) if u.key == f"earthquakes:{self.older[0]}")
         self.assertTrue(unit.statements[0].startswith("DELETE FROM earthquakes"))
 
     def test_途中で失敗したら次の回に残りが出る(self):
-        outcome, units, _ = self.run_once(fail="'2019-03-")
+        month = self.older[len(self.older) // 2 - 1]      # 新しい月から送るので、これより新しい月は済んでいる
+        outcome, units, _ = self.run_once(fail=month)
         self.assertEqual(outcome, "failed")
         keys = [u.key for u in units if u.table == "earthquakes" and u.statements]
-        rest = keys[keys.index("earthquakes:2019-03"):]
+        rest = keys[keys.index(f"earthquakes:{month}"):]
         self.assertGreater(len(keys), len(rest))
         outcome, units, sql = self.run_once()
         self.assertEqual((outcome, [u.key for u in units if u.statements]), ("done", rest))

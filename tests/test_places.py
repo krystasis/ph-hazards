@@ -219,6 +219,23 @@ class EarthquakeReferencePoints(unittest.TestCase):
                           "Cotabato City (Maguindanao)": "1908703000"}.items():
             self.assertEqual((self.city(ref) or ("", ""))[1], code, ref)
 
+    def test_City_と書かれた市は_1_つに決まるときだけ当てる(self):
+        for ref, code in {"Zamboanga City (Zamboanga Del Sur)": "0931700000", "City Of Zamboanga (Zamboanga Del Sur)": "0931700000",
+                          "City Of Isabela (Basilan)": "0990101000", "Isabela City (Basilan)": "0990101000",
+                          "City Of Santiago": "0203135000", "Santiago City (Isabela)": "0203135000",
+                          "City Of Naga (Camarines Sur)": "0501724000", "Naga City (Cebu)": "0702234000",     # 州で決まる
+                          "City Of San Fernando (La Union)": "0103314000"}.items():
+            self.assertEqual((self.city(ref) or ("", ""))[1], code, ref)
+        for ref in ("Naga City", "City Of Naga", "San Fernando City", "City Of San Fernando",    # 同じ名前の市が 2 つ
+                    "Santiago", "Isabela", "Isabela (Basilan)"):                                   # 市と書かれていない
+            self.assertIsNone(self.city(ref), ref)
+
+    def test_City_の当て方は地震だけ(self):
+        """gazetteer.city() は変えない(注意報・台風・週間予報の名寄せも使っている)。"""
+        g = load()
+        self.assertIsNone(g.city("Zamboanga City", g.province("Zamboanga del Sur")))
+        self.assertIsNone(g.city("Santiago City"))
+
     def test_州の位置の市は州と読まない(self):
         p = resolve("003 km N 07° W of Nowhere (Cotabato City)")
         self.assertIsNone(p.province)

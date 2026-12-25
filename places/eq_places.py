@@ -31,13 +31,17 @@ def _town(gaz: Gazetteer, name: str, province: Place | None) -> Place | None:
     """名前 → 市町。書かれた州の中に無ければ近くの州の同じ名前の町を返すことがある(取得元が州を書き間違えた
     「Governor Generoso (Davao Occidental)」や独立市)。その地域に同じ名前の町が 2 つ以上あれば、どちらか決められないので当てない
     (「Looc (Oriental Mindoro)」は Romblon と Occidental Mindoro の両方にある)。
+
+    それで当たらず「〜 City」「City Of 〜」と書かれていれば、その名前の市が全国に 1 つだけのときに限ってその市
+    (「Zamboanga City (Zamboanga Del Sur)」は州から遠く、「City Of Isabela (Basilan)」は PSGC では別の地域)。gazetteer.city() の
+    中ではしない(注意報・台風・週間予報の名寄せまで変わる)。
     """
     c = gaz.city(name, province)
     if c and province and c.province_code != province.code:
         same = [x for x in gaz.cities_by_key.get(key(name), []) if x.region_code == c.region_code]
         if len(same) > 1:
-            return None
-    return c
+            c = None
+    return c or gaz.named_city(name)
 
 
 def resolve(location: str, gaz: Gazetteer | None = None) -> EqPlace:
