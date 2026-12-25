@@ -68,11 +68,22 @@ Queenie は全公報が「No Tropical Cyclone Wind Signal」。初めてシグ�
   - 州名 → `province`(Metro Manila は province_code に地域コード 1300000000。province_outlook と同じ)
   - 「the northern portion of X (Town1, Town2)」→ X の `portion` の行 + 括弧の中の町ごとに `city` の行(X の中で市町コードを当てる)
   - 「the rest of X」→ X の `portion` の行。意味は「X のうち、より高い段階に名前が出ていない町すべて」
-  - 「Babuyan Islands」「Polillo Islands」などの島々 → 属する州の `portion`(`ISLAND_GROUPS` に手で持つ)。Babuyan Islands は 1 つの町(Calayan)に
-    収まるので `city_code` も付ける(`ISLAND_TOWNS`。Fuga だけは Aparri)。括弧の中の「Babuyan Is.」「Camiguin Is.」などは `places/aliases.json`
+  - 「Babuyan Islands」「Polillo Islands」などの島々 → 属する州の `portion`(`ISLAND_GROUPS` に手で持つ)。1 つの町に収まる島々は
+    `city_code` も付ける(`ISLAND_TOWNS`。Babuyan → Calayan(Fuga だけは Aparri)、Kalayaan、Caluya、Bucas Grande → Socorro)。括弧の中の「Babuyan Is.」「Camiguin Is.」などは `places/aliases.json`
   - 「The rest of Babuyan Islands」→ `portion` で **`province_code` は空**(州の残り全部ではない。下の「the rest of」の決まりに掛けない)
   - 「mainland Cagayan」→ `province`(Calayan も含む形になる。実物では Babuyan Islands がいつも同じか強い段階で一緒に出ている)
   - 州でない名前 → 全国で一意な市町なら `city`。当たらなければ `portion` でコードは空
+  - 「Quezon Province」「Mt. Province」→ 州。「northern Cagayan」→「the northern portion of Cagayan」と同じ。ただし向きの付いた別の州がある
+    Samar・Leyte・Cotabato(「Southern Samar」など)は読まない
+  - 「Ticao and Burias Islands」→「Ticao Islands」と「Burias Islands」(両方が知っている島々のときだけ。area もこの形になる)
+- **同じ名前の町と広い場所**(2026-12-25 に PSGC の全市町と、地域・州・島の名前を突き合わせた。公報の実物ではまだ見ていない):
+  - 州と同じ名前(Quezon・Isabela・Leyte・Masbate など 20)→ 州の全体。町が別の州にある物(Cotabato・Sarangani・Sultan Kudarat・Aurora・Rizal・Quirino など)も州と読む
+  - 同じ段に同じ名前の町と州が出たら両方残す(町の area に「, 州名」)。直す前は、町が先だと州の行が落ちて `read` のままだった
+  - 地域と同じ名前は Caraga だけ。州の名前の頭と同じ Dinagat・Davao・Surigao・Zamboanga、別の場所の島と同じ Panay・Samal・Panaon・Batan(`WIDER_ISLANDS`)も同じ扱い:
+    単独では町に当てず、場所不明(`partial`)。「City」が付けば市。直後に「, 州名」か「(州名)」でその町の州があれば町。
+    **「…, Caraga, Davao Oriental, …」が地域と州の並びでも町と読む**(書き方では区別できない)。地域の全州への展開は、PAGASA が地域名で書く実物を見てから
+  - 「Island(s)」の付かない Cuyo・Polillo・Bantayan・Lubang などは町。`ISLAND_GROUPS` には「Island(s)」の付く名前だけを置く
+  - 複数の町にまたがる「the rest of Polillo Islands」は場所不明のまま。州のコードを付けると「州の残り全部」と読まれる
 - 市町ページでの段階 = その公報の「city_code が一致する行」「province_code が一致する `province` の行」
   「province_code が一致し area が "the rest of" で始まる `portion` の行」の signal の最大。
   それ以外の `portion` の行(括弧の無い「the southern portion of X」など)は「州の一部に発令」としてだけ出せる。

@@ -290,6 +290,99 @@ class RealSignals(unittest.TestCase):
         self.assertEqual(got["10-24T05"][1], [(1, 1)])
 
 
+class SameNames(unittest.TestCase):
+    """町と、地域・州・島の名前が同じ物(SYNTHETIC)。町より広い場所かもしれない名前を、町だけの発令と読まない。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.g = load()
+
+    def read(self, text):
+        rows, st = tcb_parse.read_signals(f"Signal No. 2\n{text}")
+        return [(r["area"], r["area_kind"], r["province_code"], r["city_code"]) for r in rows], st["status"]
+
+    def test_地域と町のどちらか決まらない名前は場所不明(self):
+        for name in ("Caraga", "CARAGA", "Caraga Region", "Dinagat", "Davao", "Zamboanga", "Surigao", "Panay", "Samal", "Samal City", "Panaon", "Batan"):
+            with self.subTest(name=name):
+                self.assertEqual(self.read(name), ([(name, "portion", None, None)], "partial"))
+        rows, status = self.read("Caraga and Davao Oriental")   # and で並ぶ物は別の地域
+        self.assertEqual((rows[0], status), (("Caraga", "portion", None, None), "partial"))
+
+    def test_州が付いていれば町(self):
+        town = ("Caraga", "city", "1102500000", "1102504000")
+        for text in ("Caraga, Davao Oriental", "Caraga (Davao Oriental)", "the southern portion of Davao Oriental (Caraga)"):
+            with self.subTest(text=text):
+                rows, status = self.read(text)
+                self.assertIn(town, rows)
+                self.assertEqual(status, "read")
+        for text in ("Caraga, Davao del Sur", "Caraga (Surigao del Norte, Surigao del Sur)"):
+            self.assertEqual(self.read(text)[1], "partial", text)
+        self.assertEqual(self.read("Davao City, Surigao City, Zamboanga City")[1], "read")
+
+    def test_州と同じ名前の町は州の全体と読む(self):
+        same = {p.name: p.code for p in self.g.provinces.values() if "(" not in p.name and p.code != "1999900000"
+                and tcb_parse._key(p.name) in self.g.cities_by_key}
+        self.assertEqual(len(same), 20)
+        for name, code in same.items():
+            with self.subTest(name=name):
+                self.assertEqual(self.read(name), ([(name, "province", code, None)], "read"))
+
+    def test_同じ段の同じ名前の町と州を両方残す(self):
+        town = "the northern portion of Nueva Vizcaya (Quezon, Solano)"
+        rows, _ = self.read(f"{town}, Quezon")   # 町が先でも、州の全体の行が消えない
+        self.assertIn(("Quezon", "province", "0405600000", None), rows)
+        self.assertIn(("Quezon, Nueva Vizcaya", "city", "0205000000", "0205011000"), rows)
+        self.assertCountEqual(self.read(f"Quezon, {town}")[0], rows)
+        rows, status = self.read("the southern portion of Davao Oriental (Caraga), Caraga")
+        self.assertIn(("Caraga", "portion", None, None), rows)
+        self.assertIn(("Caraga, Davao Oriental", "city", "1102500000", "1102504000"), rows)
+        self.assertEqual(status, "partial")
+        self.assertEqual(len(self.read("Baguio City, Baguio City")[0]), 1)
+
+    def test_島々の表に町と同じ名前を置かない(self):
+        self.assertFalse(set(tcb_parse.ISLAND_GROUPS) & set(self.g.cities_by_key))
+        self.assertLessEqual(set(tcb_parse.ISLAND_TOWNS), set(tcb_parse.ISLAND_GROUPS))
+        for k, prov in tcb_parse.ISLAND_GROUPS.items():
+            self.assertTrue(k.endswith(("island", "islands")), k)
+            p = self.g.province(prov)
+            self.assertIsNotNone(p, k)
+            if k in tcb_parse.ISLAND_TOWNS:
+                self.assertIsNotNone(tcb_parse._island_town(k, p, self.g), k)
+        for k in tcb_parse.WIDER_ISLANDS:   # 町が 1 つに決まる名前だけ(決まらなければ元から場所不明)
+            self.assertIsNotNone(self.g.city(k), k)
+
+    def test_島々と同じ名前の町(self):
+        self.assertEqual(self.read("Cuyo"), ([("Cuyo", "city", "1705300000", "1705310000")], "read"))
+        self.assertEqual(self.read("Cuyo Islands"), ([("Cuyo Islands", "portion", "1705300000", None)], "read"))
+        self.assertEqual(self.read("Lubang Islands"), ([("Lubang Islands", "portion", "1705100000", None)], "read"))   # Lubang と Looc
+        self.assertEqual(self.read("the rest of Bucas Grande Islands"), ([("the rest of Bucas Grande Islands", "portion", None, "1606723000")], "read"))
+        self.assertEqual(self.read("the rest of Polillo Islands"), ([("the rest of Polillo Islands", "portion", None, None)], "partial"))   # Quezon の残り全部ではない
+
+    def test_and_で並んだ島々(self):
+        for text, want in {
+                "Ticao and Burias Islands": [("Ticao Islands", "portion", "0504100000", None), ("Burias Islands", "portion", "0504100000", None)],
+                "Siargao and Bucas Grande Islands": [("Siargao Islands", "portion", "1606700000", None), ("Bucas Grande Islands", "portion", "1606700000", "1606723000")],
+                "Bantayan and Camotes Islands": [("Bantayan Islands", "portion", "0702200000", None), ("Camotes Islands", "portion", "0702200000", None)],
+                "Dinagat and Siargao Islands": [("Dinagat Islands", "province", "1608500000", None), ("Siargao Islands", "portion", "1606700000", None)],
+        }.items():
+            with self.subTest(text=text):
+                self.assertEqual(self.read(text), (want, "read"))
+        self.assertEqual(self.read("Catanduanes and Burias Islands")[0][0], ("Catanduanes", "province", "0502000000", None))
+
+    def test_州の別の書き方(self):
+        for name, code in {"Quezon Province": "0405600000", "Mt. Province": "1404400000", "Mountain Province": "1404400000"}.items():
+            self.assertEqual(self.read(name), ([(name, "province", code, None)], "read"))
+        rows, status = self.read("Batanes, northern Cagayan (Aparri), and northern and central Isabela")
+        self.assertEqual((rows[1:], status), ([
+            ("northern Cagayan", "portion", CAGAYAN, None), ("Aparri", "city", CAGAYAN, "0201505000"),
+            ("northern and central Isabela", "portion", "0203100000", None)], "read"))
+        self.assertEqual(self.read("Northern Samar, Southern Leyte, South Cotabato")[0], [
+            ("Northern Samar", "province", "0804800000", None), ("Southern Leyte", "province", "0806400000", None),
+            ("South Cotabato", "province", "1206300000", None)])
+        for name in ("Southern Samar", "Northern Leyte", "Southern Cotabato", "Northern Cagayan Valley", "Eastern Quezon City"):
+            self.assertEqual(self.read(name), ([(name, "portion", None, None)], "partial"))
+
+
 class SignalLevel(unittest.TestCase):
     HEAD = "Tropical Cyclone Wind Signal no.\n\nAffected Areas\n\nLuzon\n\nBatanes\n\nMeteorological Condition\n\n"
 
