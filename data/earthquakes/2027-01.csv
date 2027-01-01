@@ -1,27 +1,27 @@
 event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
-20270101T0003_8.9_122.69,2027-01-01T00:03:00+08:00,8.9,122.69,16.0,2.4,042 km S 65° W of Siaton (Negros Oriental),2026_Earthquake_Information/December/2026_1231_160321_B1.html
+20270101T0003_8.92_122.72,2027-01-01T00:03:00+08:00,8.92,122.72,2.0,2.5,037 km S 66° W of Siaton (Negros Oriental),2026_Earthquake_Information/December/2026_1231_160320_B2.html
 20270101T0039_9.32_126.33,2027-01-01T00:39:00+08:00,9.32,126.33,35.0,1.4,016 km N 73° E of Cortes (Surigao Del Sur),2026_Earthquake_Information/December/2026_1231_163925_B1.html
-20270101T0133_16.46_121.05,2027-01-01T01:33:00+08:00,16.46,121.05,33.0,2.4,009 km S 17° E of Ambaguio (Nueva Vizcaya),2026_Earthquake_Information/December/2026_1231_173322_B1.html
-20270101T0152_17.4_120.77,2027-01-01T01:52:00+08:00,17.4,120.77,33.0,1.8,006 km N 69° W of Boliney (Abra),2026_Earthquake_Information/December/2026_1231_175212_B1.html
+20270101T0133_16.52_120.98,2027-01-01T01:33:00+08:00,16.52,120.98,18.0,2.1,005 km S 81° W of Ambaguio (Nueva Vizcaya),2026_Earthquake_Information/December/2026_1231_173324_B2.html
+20270101T0152_17.46_120.81,2027-01-01T01:52:00+08:00,17.46,120.81,40.0,1.8,005 km N 72° W of Bucloc (Abra),2026_Earthquake_Information/December/2026_1231_175211_B2.html
 20270101T0201_9.62_126.31,2027-01-01T02:01:00+08:00,9.62,126.31,33.0,1.5,024 km S 43° E of General Luna (Surigao Del Norte),2026_Earthquake_Information/December/2026_1231_180141_B1.html
-20270101T0210_18.58_121.46,2027-01-01T02:10:00+08:00,18.58,121.46,74.0,2.1,015 km N 02° E of Abulug (Cagayan),2026_Earthquake_Information/December/2026_1231_181005_B1.html
-20270101T0210_9.13_126.3,2027-01-01T02:10:00+08:00,9.13,126.3,32.0,1.4,014 km N 32° E of Tago (Surigao Del Sur),2026_Earthquake_Information/December/2026_1231_181028_B1.html
-20270101T0218_5.89_124.46,2027-01-01T02:18:00+08:00,5.89,124.46,19.0,2.0,022 km S 59° W of Kiamba (Sarangani),2026_Earthquake_Information/December/2026_1231_181846_B1F.html
-20270101T0249_18.97_120.38,2027-01-01T02:49:00+08:00,18.97,120.38,30.0,2.8,058 km N 29° W of Burgos (Ilocos Norte),2026_Earthquake_Information/December/2026_1231_184948_B1.html
-20270101T0432_11.12_124.17,2027-01-01T04:32:00+08:00,11.12,124.17,5.0,1.8,023 km N 70° E of City Of Bogo (Cebu),2026_Earthquake_Information/December/2026_1231_203209_B1F.html
-20270101T0454_10.95_123.95,2027-01-01T04:54:00+08:00,10.95,123.95,8.0,2.8,011 km S 16° W of City Of Bogo (Cebu),2026_Earthquake_Information/December/2026_1231_205400_B1F.html
-20270101T0458_15.37_119.41,2027-01-01T04:58:00+08:00,15.37,119.41,13.0,2.7,061 km N 85° W of Iba (Zambales),2026_Earthquake_Information/December/2026_1231_205824_B1.html
-20270101T0605_12.87_123.05,2027-01-01T06:05:00+08:00,12.87,123.05,8.0,2.1,021 km S 81° W of Claveria (Masbate),2026_Earthquake_Information/December/2026_1231_220540_B1.html
-20270101T0610_15.58_120.03,2027-01-01T06:10:00+08:00,15.58,120.03,59.0,1.6,009 km N 57° E of Masinloc (Zambales),2026_Earthquake_Information/December/2026_1231_221054_B1.html
+20270101T0210_18.76_121.11,2027-01-01T02:10:00+08:00,18.76,121.11,30.0,1.9,017 km N 08° E of Claveria (Cagayan),2026_Earthquake_Information/December/2026_1231_181006_B2.html
+20270101T0210_9.21_126.28,2027-01-01T02:10:00+08:00,9.21,126.28,26.0,1.5,012 km S 53° E of Cortes (Surigao Del Sur),2026_Earthquake_Information/December/2026_1231_181029_B2.html
+20270101T0218_5.96_124.22,2027-01-01T02:18:00+08:00,5.96,124.22,22.0,1.9,028 km S 07° E of Palimbang (Sultan Kudarat),2026_Earthquake_Information/December/2026_1231_181846_B2F.html
+20270101T0249_18.71_120.39,2027-01-01T02:49:00+08:00,18.71,120.39,22.0,2.6,034 km N 50° W of Burgos (Ilocos Norte),2026_Earthquake_Information/December/2026_1231_184950_B2.html
+20270101T0432_11.12_124.13,2027-01-01T04:32:00+08:00,11.12,124.13,6.0,2.0,018 km N 63° E of City Of Bogo (Cebu),2026_Earthquake_Information/December/2026_1231_203210_B2F.html
+20270101T0454_10.89_123.92,2027-01-01T04:54:00+08:00,10.89,123.92,2.0,2.7,018 km S 20° W of City Of Bogo (Cebu),2026_Earthquake_Information/December/2026_1231_205400_B2F.html
+20270101T0458_15.37_119.33,2027-01-01T04:58:00+08:00,15.37,119.33,15.0,2.7,063 km S 83° W of Palauig (Zambales),2026_Earthquake_Information/December/2026_1231_205823_B2.html
+20270101T0605_12.85_123.2,2027-01-01T06:05:00+08:00,12.85,123.2,26.0,2.2,007 km S 44° W of Claveria (Masbate),2026_Earthquake_Information/December/2026_1231_220539_B2.html
+20270101T0610_15.6_120.02,2027-01-01T06:10:00+08:00,15.6,120.02,57.0,1.5,010 km S 74° E of Candelaria (Zambales),2026_Earthquake_Information/December/2026_1231_221055_B2.html
 20270101T0652_18.24_120.05,2027-01-01T06:52:00+08:00,18.24,120.05,123.0,3.1,052 km N 62° W of Currimao (Ilocos Norte),2026_Earthquake_Information/December/2026_1231_225237_B1.html
-20270101T0700_7.74_127.11,2027-01-01T07:00:00+08:00,7.74,127.11,23.0,2.5,063 km N 73° E of Baganga (Davao Oriental),2026_Earthquake_Information/December/2026_1231_230051_B1.html
+20270101T0700_7.6_127.51,2027-01-01T07:00:00+08:00,7.6,127.51,3.0,3.0,105 km N 89° E of Baganga (Davao Oriental),2026_Earthquake_Information/December/2026_1231_230044_B2.html
 20270101T0713_9.24_126.19,2027-01-01T07:13:00+08:00,9.24,126.19,29.0,2.0,004 km S 09° W of Cortes (Surigao Del Sur),2026_Earthquake_Information/December/2026_1231_231317_B1.html
-20270101T0728_7.72_127.12,2027-01-01T07:28:00+08:00,7.72,127.12,23.0,2.8,064 km N 76° E of Baganga (Davao Oriental),2026_Earthquake_Information/December/2026_1231_232856_B1.html
-20270101T0730_7.25_126.72,2027-01-01T07:30:00+08:00,7.25,126.72,27.0,2.0,021 km N 77° E of Manay (Davao Oriental),2026_Earthquake_Information/December/2026_1231_233044_B1.html
-20270101T0751_9.6_126.27,2027-01-01T07:51:00+08:00,9.6,126.27,30.0,1.9,024 km S 32° E of General Luna (Surigao Del Norte),2026_Earthquake_Information/December/2026_1231_235149_B1.html
+20270101T0728_7.81_127.16,2027-01-01T07:28:00+08:00,7.81,127.16,12.0,2.7,070 km N 69° E of Baganga (Davao Oriental),2026_Earthquake_Information/December/2026_1231_232856_B2.html
+20270101T0730_7.23_126.77,2027-01-01T07:30:00+08:00,7.23,126.77,30.0,2.6,025 km S 64° E of Caraga (Davao Oriental),2026_Earthquake_Information/December/2026_1231_233043_B2.html
+20270101T0751_9.5_126.19,2027-01-01T07:51:00+08:00,9.5,126.19,32.0,2.0,024 km N 01° E of Cortes (Surigao Del Sur),2026_Earthquake_Information/December/2026_1231_235149_B2.html
 20270101T0759_5.51_125.28,2027-01-01T07:59:00+08:00,5.51,125.28,9.0,2.3,019 km N 57° W of Balut Island (Municipality Of Sarangani) (Davao Occidental),2026_Earthquake_Information/December/2026_1231_235924_B1F.html
-20270101T0825_12.86_122.51,2027-01-01T08:25:00+08:00,12.86,122.51,33.0,2.0,041 km N 01° W of Magdiwang (Romblon),2027_Earthquake_Information/January/2027_0101_002518_B1.html
-20270101T0833_7.5_123.33,2027-01-01T08:33:00+08:00,7.5,123.33,33.0,1.9,001 km N 81° W of Dimataling (Zamboanga Del Sur),2027_Earthquake_Information/January/2027_0101_003303_B1.html
+20270101T0825_12.87_122.52,2027-01-01T08:25:00+08:00,12.87,122.52,30.0,2.1,042 km N 01° E of Magdiwang (Romblon),2027_Earthquake_Information/January/2027_0101_002518_B2.html
+20270101T0833_7.48_123.58,2027-01-01T08:33:00+08:00,7.48,123.58,17.0,1.8,019 km N 84° E of Tabina (Zamboanga Del Sur),2027_Earthquake_Information/January/2027_0101_003304_B2.html
 20270101T0845_9.63_126.17,2027-01-01T08:45:00+08:00,9.63,126.17,43.0,1.4,017 km S 06° E of General Luna (Surigao Del Norte),2027_Earthquake_Information/January/2027_0101_004534_B1.html
 20270101T0941_17.17_121.97,2027-01-01T09:41:00+08:00,17.17,121.97,30.0,1.4,007 km N 77° E of Quirino (Isabela),2027_Earthquake_Information/January/2027_0101_014150_B1.html
 20270101T0953_8.71_124.85,2027-01-01T09:53:00+08:00,8.71,124.85,9.0,2.8,009 km S 64° E of Balingasag (Misamis Oriental),2027_Earthquake_Information/January/2027_0101_015351_B1.html
@@ -34,3 +34,24 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20270101T1211_14.85_121.48,2027-01-01T12:11:00+08:00,14.85,121.48,3.0,1.5,018 km N 56° W of General Nakar (Quezon),2027_Earthquake_Information/January/2027_0101_041150_B1.html
 20270101T1337_9.6_126.13,2027-01-01T13:37:00+08:00,9.6,126.13,18.0,2.0,019 km S 85° E of Socorro (Surigao Del Norte),2027_Earthquake_Information/January/2027_0101_053721_B1.html
 20270101T1524_7.35_126.67,2027-01-01T15:24:00+08:00,7.35,126.67,18.0,1.7,012 km N 78° E of Caraga (Davao Oriental),2027_Earthquake_Information/January/2027_0101_072447_B1.html
+20270101T1527_13.21_123.99,2027-01-01T15:27:00+08:00,13.21,123.99,18.0,1.8,015 km N 82° W of Rapu-rapu (Albay),2027_Earthquake_Information/January/2027_0101_072735_B1.html
+20270101T1545_9.75_126.26,2027-01-01T15:45:00+08:00,9.75,126.26,32.0,1.3,012 km S 73° E of General Luna (Surigao Del Norte),2027_Earthquake_Information/January/2027_0101_074506_B1.html
+20270101T1555_12.14_124.51,2027-01-01T15:55:00+08:00,12.14,124.51,29.0,2.1,012 km N 49° W of City Of Calbayog (Samar),2027_Earthquake_Information/January/2027_0101_075533_B1.html
+20270101T1713_9.64_126.13,2027-01-01T17:13:00+08:00,9.64,126.13,33.0,1.5,015 km S 33° E of Dapa (Surigao Del Norte),2027_Earthquake_Information/January/2027_0101_091324_B1.html
+20270101T1734_9.59_126.14,2027-01-01T17:34:00+08:00,9.59,126.14,33.0,1.7,019 km S 82° E of Socorro (Surigao Del Norte),2027_Earthquake_Information/January/2027_0101_093429_B1.html
+20270101T1745_5.53_126.14,2027-01-01T17:45:00+08:00,5.53,126.14,72.0,2.4,069 km S 52° E of Jose Abad Santos (Davao Occidental),2027_Earthquake_Information/January/2027_0101_094509_B1.html
+20270101T1809_12.79_123.09,2027-01-01T18:09:00+08:00,12.79,123.09,5.0,1.9,021 km S 53° W of Claveria (Masbate),2027_Earthquake_Information/January/2027_0101_100904_B1.html
+20270101T1817_10.42_123.19,2027-01-01T18:17:00+08:00,10.42,123.19,6.0,3.0,005 km N 30° W of City Of Canlaon (Negros Oriental),2027_Earthquake_Information/January/2027_0101_101731_B2F.html
+20270101T1936_13.75_120.64,2027-01-01T19:36:00+08:00,13.75,120.64,101.0,1.8,010 km S 06° E of Calatagan (Batangas),2027_Earthquake_Information/January/2027_0101_113658_B1.html
+20270101T1943_8.96_126.51,2027-01-01T19:43:00+08:00,8.96,126.51,27.0,2.0,023 km N 78° E of Cagwait (Surigao Del Sur),2027_Earthquake_Information/January/2027_0101_114313_B1.html
+20270101T1952_9.87_126.11,2027-01-01T19:52:00+08:00,9.87,126.11,28.0,1.6,001 km N 32° E of Pilar (Surigao Del Norte),2027_Earthquake_Information/January/2027_0101_115203_B1.html
+20270101T1957_13.28_120.14,2027-01-01T19:57:00+08:00,13.28,120.14,4.0,2.1,038 km S 67° W of Paluan (Occidental Mindoro),2027_Earthquake_Information/January/2027_0101_115712_B1.html
+20270101T2111_9.27_123.16,2027-01-01T21:11:00+08:00,9.27,123.16,10.0,1.7,010 km S 80° W of Valencia (Negros Oriental),2027_Earthquake_Information/January/2027_0101_131158_B1.html
+20270101T2112_9.17_123.09,2027-01-01T21:12:00+08:00,9.17,123.09,9.0,3.8,014 km N 25° E of Siaton (Negros Oriental),2027_Earthquake_Information/January/2027_0101_131232_B2F.html
+20270101T2115_9.25_123.11,2027-01-01T21:15:00+08:00,9.25,123.11,9.0,2.0,015 km S 75° W of Valencia (Negros Oriental),2027_Earthquake_Information/January/2027_0101_131542_B1.html
+20270101T2117_15.58_119.99,2027-01-01T21:17:00+08:00,15.58,119.99,36.0,1.6,007 km N 29° E of Masinloc (Zambales),2027_Earthquake_Information/January/2027_0101_131700_B1.html
+20270101T2148_11.36_124.61,2027-01-01T21:48:00+08:00,11.36,124.61,25.0,1.9,008 km N 26° W of Capoocan (Leyte),2027_Earthquake_Information/January/2027_0101_134813_B1.html
+20270101T2218_9.26_123.19,2027-01-01T22:18:00+08:00,9.26,123.19,7.0,2.1,006 km S 69° W of Valencia (Negros Oriental),2027_Earthquake_Information/January/2027_0101_141824_B1.html
+20270101T2245_12.85_122.97,2027-01-01T22:45:00+08:00,12.85,122.97,6.0,1.4,030 km S 02° W of San Pascual (Masbate),2027_Earthquake_Information/January/2027_0101_144500_B1.html
+20270101T2247_12.66_123.57,2027-01-01T22:47:00+08:00,12.66,123.57,18.0,2.5,010 km N 79° W of Monreal (Masbate),2027_Earthquake_Information/January/2027_0101_144707_B1.html
+20270101T2309_9.07_126.17,2027-01-01T23:09:00+08:00,9.07,126.17,41.0,1.8,000 km West of City Of Tandag (Surigao Del Sur),2027_Earthquake_Information/January/2027_0101_150929_B1.html
