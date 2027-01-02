@@ -1,147 +1,150 @@
 {
   "etag": null,
-  "last_changed": "2027-01-02T09:41:12+00:00",
-  "last_fetch": "2027-01-02T09:41:12+00:00",
+  "last_changed": "2027-01-02T16:40:29+00:00",
+  "last_fetch": "2027-01-02T16:40:29+00:00",
   "last_modified": null,
-  "last_note": "5/5 ページ、発令中 7 件、新規 3 件、週間予報 5/5(新規 0)",
-  "last_ok": "2027-01-02T09:41:12+00:00",
+  "last_note": "5/5 ページ、発令中 10 件、新規 10 件、週間予報 5/5(新規 0)",
+  "last_ok": "2027-01-02T16:40:29+00:00",
   "last_status": 200,
-  "next_unit": "nlprsd",
+  "next_unit": "slprsd",
   "units": {
     "minprsd": {
       "advisories": {
         "active_ids": [
-          "minprsd:thunderstorm:2027-01-02T16:19:00+08:00:5:26fa1309fa4f",
-          "minprsd:thunderstorm:2027-01-02T16:20:00+08:00:4:531d3355e19d"
+          "minprsd:thunderstorm:2027-01-03T00:30:00+08:00:2:ef5cf91f3bfb",
+          "minprsd:thunderstorm:2027-01-02T22:30:00+08:00:1:18b6fb6eb76f",
+          "minprsd:thunderstorm:2027-01-02T21:30:00+08:00:na:9ea8a8cf8fa8"
         ],
-        "changed_at": "2027-01-02T09:41:12+00:00",
-        "checked_at": "2027-01-02T09:41:12+00:00",
-        "item_count": 2,
+        "changed_at": "2027-01-02T16:40:29+00:00",
+        "checked_at": "2027-01-02T16:40:29+00:00",
+        "item_count": 3,
         "note": "",
-        "ok_at": "2027-01-02T09:41:12+00:00",
+        "ok_at": "2027-01-02T16:40:29+00:00",
         "outcome": "issued"
       },
-      "last_fetch": "2027-01-02T09:41:12+00:00",
-      "last_ok": "2027-01-02T09:41:12+00:00",
+      "last_fetch": "2027-01-02T16:40:29+00:00",
+      "last_ok": "2027-01-02T16:40:29+00:00",
       "last_status": 200,
       "outlook": {
         "active_ids": [
           "minprsd:2027-01-02T09:00:00+08:00"
         ],
         "changed_at": "2027-01-02T02:46:15+00:00",
-        "checked_at": "2027-01-02T09:41:12+00:00",
+        "checked_at": "2027-01-02T16:40:29+00:00",
         "item_count": 1,
         "note": "",
-        "ok_at": "2027-01-02T09:41:12+00:00",
+        "ok_at": "2027-01-02T16:40:29+00:00",
         "outcome": "issued"
       }
     },
     "ncrprsd": {
       "advisories": {
         "active_ids": [
-          "ncrprsd:thunderstorm:2027-01-02T10:00:00+08:00:na:3839c4c00638"
+          "ncrprsd:thunderstorm:2027-01-02T22:00:00+08:00:na:bc4b73011080"
         ],
-        "changed_at": "2027-01-02T02:46:15+00:00",
-        "checked_at": "2027-01-02T09:41:12+00:00",
+        "changed_at": "2027-01-02T16:40:29+00:00",
+        "checked_at": "2027-01-02T16:40:29+00:00",
         "item_count": 1,
         "note": "",
-        "ok_at": "2027-01-02T09:41:12+00:00",
+        "ok_at": "2027-01-02T16:40:29+00:00",
         "outcome": "issued"
       },
-      "last_fetch": "2027-01-02T09:41:12+00:00",
-      "last_ok": "2027-01-02T09:41:12+00:00",
+      "last_fetch": "2027-01-02T16:40:29+00:00",
+      "last_ok": "2027-01-02T16:40:29+00:00",
       "last_status": 200,
       "outlook": {
         "active_ids": [
           "ncrprsd:2027-01-02T09:00:00+08:00"
         ],
         "changed_at": "2027-01-02T02:46:15+00:00",
-        "checked_at": "2027-01-02T09:41:12+00:00",
+        "checked_at": "2027-01-02T16:40:29+00:00",
         "item_count": 1,
         "note": "",
-        "ok_at": "2027-01-02T09:41:12+00:00",
+        "ok_at": "2027-01-02T16:40:29+00:00",
         "outcome": "issued"
       }
     },
     "nlprsd": {
       "advisories": {
         "active_ids": [
-          "nlprsd:rainfall:2027-01-02T17:00:00+08:00:9:e710584968f6"
+          "nlprsd:rainfall:2027-01-02T23:00:00+08:00:11:9eac9084c9d9"
         ],
-        "changed_at": "2027-01-02T09:41:12+00:00",
-        "checked_at": "2027-01-02T09:41:12+00:00",
+        "changed_at": "2027-01-02T16:40:29+00:00",
+        "checked_at": "2027-01-02T16:40:29+00:00",
         "item_count": 1,
         "note": "",
-        "ok_at": "2027-01-02T09:41:12+00:00",
+        "ok_at": "2027-01-02T16:40:29+00:00",
         "outcome": "issued"
       },
-      "last_fetch": "2027-01-02T09:41:12+00:00",
-      "last_ok": "2027-01-02T09:41:12+00:00",
+      "last_fetch": "2027-01-02T16:40:29+00:00",
+      "last_ok": "2027-01-02T16:40:29+00:00",
       "last_status": 200,
       "outlook": {
         "active_ids": [
           "nlprsd:2027-01-02T09:00:00+08:00"
         ],
         "changed_at": "2027-01-02T02:46:15+00:00",
-        "checked_at": "2027-01-02T09:41:12+00:00",
+        "checked_at": "2027-01-02T16:40:29+00:00",
         "item_count": 1,
         "note": "",
-        "ok_at": "2027-01-02T09:41:12+00:00",
+        "ok_at": "2027-01-02T16:40:29+00:00",
         "outcome": "issued"
       }
     },
     "slprsd": {
       "advisories": {
         "active_ids": [
-          "slprsd:thunderstorm:2027-01-02T10:00:00+08:00:na:51393f114e2f"
+          "slprsd:thunderstorm:2027-01-02T22:00:00+08:00:na:7ba70fe9b1e6"
         ],
-        "changed_at": "2027-01-02T02:46:15+00:00",
-        "checked_at": "2027-01-02T09:41:12+00:00",
+        "changed_at": "2027-01-02T16:40:29+00:00",
+        "checked_at": "2027-01-02T16:40:29+00:00",
         "item_count": 1,
         "note": "",
-        "ok_at": "2027-01-02T09:41:12+00:00",
+        "ok_at": "2027-01-02T16:40:29+00:00",
         "outcome": "issued"
       },
-      "last_fetch": "2027-01-02T09:41:12+00:00",
-      "last_ok": "2027-01-02T09:41:12+00:00",
+      "last_fetch": "2027-01-02T16:40:29+00:00",
+      "last_ok": "2027-01-02T16:40:29+00:00",
       "last_status": 200,
       "outlook": {
         "active_ids": [
           "slprsd:2027-01-02T09:00:00+08:00"
         ],
         "changed_at": "2027-01-02T02:46:15+00:00",
-        "checked_at": "2027-01-02T09:41:12+00:00",
+        "checked_at": "2027-01-02T16:40:29+00:00",
         "item_count": 1,
         "note": "",
-        "ok_at": "2027-01-02T09:41:12+00:00",
+        "ok_at": "2027-01-02T16:40:29+00:00",
         "outcome": "issued"
       }
     },
     "visprsd": {
       "advisories": {
         "active_ids": [
-          "visprsd:thunderstorm:2027-01-02T10:00:00+08:00:na:578ac28814d3",
-          "visprsd:thunderstorm:2027-01-02T10:00:00+08:00:na:54b3225aef84"
+          "visprsd:thunderstorm:2027-01-03T00:31:00+08:00:1:14998e93a53e",
+          "visprsd:thunderstorm:2027-01-02T22:00:00+08:00:na:cc3ed58f9e19",
+          "visprsd:thunderstorm:2027-01-02T22:00:00+08:00:na:b89208920f66",
+          "visprsd:thunderstorm:2027-01-02T21:41:00+08:00:7:af03f463edbf"
         ],
-        "changed_at": "2027-01-02T02:46:15+00:00",
-        "checked_at": "2027-01-02T09:41:12+00:00",
-        "item_count": 2,
+        "changed_at": "2027-01-02T16:40:29+00:00",
+        "checked_at": "2027-01-02T16:40:29+00:00",
+        "item_count": 4,
         "note": "",
-        "ok_at": "2027-01-02T09:41:12+00:00",
+        "ok_at": "2027-01-02T16:40:29+00:00",
         "outcome": "issued"
       },
-      "last_fetch": "2027-01-02T09:41:12+00:00",
-      "last_ok": "2027-01-02T09:41:12+00:00",
+      "last_fetch": "2027-01-02T16:40:29+00:00",
+      "last_ok": "2027-01-02T16:40:29+00:00",
       "last_status": 200,
       "outlook": {
         "active_ids": [
           "visprsd:2027-01-02T09:00:00+08:00"
         ],
         "changed_at": "2027-01-02T02:46:15+00:00",
-        "checked_at": "2027-01-02T09:41:12+00:00",
+        "checked_at": "2027-01-02T16:40:29+00:00",
         "item_count": 1,
         "note": "",
-        "ok_at": "2027-01-02T09:41:12+00:00",
+        "ok_at": "2027-01-02T16:40:29+00:00",
         "outcome": "issued"
       }
     }
