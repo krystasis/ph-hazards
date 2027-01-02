@@ -25,12 +25,12 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20270101T0845_9.63_126.17,2027-01-01T08:45:00+08:00,9.63,126.17,43.0,1.4,017 km S 06° E of General Luna (Surigao Del Norte),2027_Earthquake_Information/January/2027_0101_004534_B1.html
 20270101T0941_17.17_121.97,2027-01-01T09:41:00+08:00,17.17,121.97,30.0,1.4,007 km N 77° E of Quirino (Isabela),2027_Earthquake_Information/January/2027_0101_014150_B1.html
 20270101T0953_8.68_124.83,2027-01-01T09:53:00+08:00,8.68,124.83,29.0,2.9,008 km N 67° E of Jasaan (Misamis Oriental),2027_Earthquake_Information/January/2027_0101_015352_B2.html
-20270101T1005_8.54_124.84,2027-01-01T10:05:00+08:00,8.54,124.84,23.0,2.3,005 km N 77° W of Malitbog (Bukidnon),2027_Earthquake_Information/January/2027_0101_020506_B1.html
-20270101T1118_8.68_124.84,2027-01-01T11:18:00+08:00,8.68,124.84,23.0,2.5,010 km S 47° E of Balingasag (Misamis Oriental),2027_Earthquake_Information/January/2027_0101_031840_B1.html
-20270101T1136_13.72_120.57,2027-01-01T11:36:00+08:00,13.72,120.57,30.0,2.0,014 km S 27° W of Calatagan (Batangas),2027_Earthquake_Information/January/2027_0101_033649_B1.html
+20270101T1005_8.69_124.82,2027-01-01T10:05:00+08:00,8.69,124.82,2.0,2.6,008 km S 37° E of Balingasag (Misamis Oriental),2027_Earthquake_Information/January/2027_0101_020506_B2.html
+20270101T1118_8.61_124.79,2027-01-01T11:18:00+08:00,8.61,124.79,8.0,2.3,004 km N 39° E of Villanueva (Misamis Oriental),2027_Earthquake_Information/January/2027_0101_031837_B2.html
+20270101T1136_13.75_120.43,2027-01-01T11:36:00+08:00,13.75,120.43,64.0,2.0,020 km N 79° E of Looc (Occidental Mindoro),2027_Earthquake_Information/January/2027_0101_033647_B2.html
 20270101T1136_9.51_126.5,2027-01-01T11:36:00+08:00,9.51,126.5,33.0,1.6,042 km N 52° E of Cortes (Surigao Del Sur),2027_Earthquake_Information/January/2027_0101_033654_B1.html
-20270101T1152_6.36_124.79,2027-01-01T11:52:00+08:00,6.36,124.79,12.0,1.4,005 km S 76° E of Surallah (South Cotabato),2027_Earthquake_Information/January/2027_0101_035202_B1.html
-20270101T1204_5.58_125.21,2027-01-01T12:04:00+08:00,5.58,125.21,1.0,1.7,026 km S 01° E of Glan (Sarangani),2027_Earthquake_Information/January/2027_0101_040455_B1F.html
+20270101T1151_5.89_124.45,2027-01-01T11:51:00+08:00,5.89,124.45,45.0,1.8,020 km S 15° W of Maitum (Sarangani),2027_Earthquake_Information/January/2027_0101_035154_B2.html
+20270101T1204_5.78_125.33,2027-01-01T12:04:00+08:00,5.78,125.33,23.0,2.2,015 km S 71° E of Glan (Sarangani),2027_Earthquake_Information/January/2027_0101_040457_B2F.html
 20270101T1211_14.85_121.48,2027-01-01T12:11:00+08:00,14.85,121.48,3.0,1.5,018 km N 56° W of General Nakar (Quezon),2027_Earthquake_Information/January/2027_0101_041150_B1.html
 20270101T1337_9.6_126.13,2027-01-01T13:37:00+08:00,9.6,126.13,18.0,2.0,019 km S 85° E of Socorro (Surigao Del Norte),2027_Earthquake_Information/January/2027_0101_053721_B1.html
 20270101T1524_7.35_126.67,2027-01-01T15:24:00+08:00,7.35,126.67,18.0,1.7,012 km N 78° E of Caraga (Davao Oriental),2027_Earthquake_Information/January/2027_0101_072447_B1.html
@@ -68,3 +68,15 @@ event_id,datetime_pht,lat,lon,depth_km,mag,location,bulletin
 20270102T0532_7.58_124.79,2027-01-02T05:32:00+08:00,7.58,124.79,34.0,1.8,009 km S 47° E of Wao (Lanao Del Sur),2027_Earthquake_Information/January/2027_0101_213253_B1.html
 20270102T0536_7.34_126.65,2027-01-02T05:36:00+08:00,7.34,126.65,20.0,1.7,010 km N 84° E of Caraga (Davao Oriental),2027_Earthquake_Information/January/2027_0101_213644_B1.html
 20270102T0541_7.62_126.6,2027-01-02T05:41:00+08:00,7.62,126.6,30.0,1.8,007 km N 46° E of Baganga (Davao Oriental),2027_Earthquake_Information/January/2027_0101_214155_B1.html
+20270102T0640_9.39_125.99,2027-01-02T06:40:00+08:00,9.39,125.99,30.0,1.5,005 km N 67° E of Carrascal (Surigao Del Sur),2027_Earthquake_Information/January/2027_0101_224039_B1.html
+20270102T0644_8.02_125.37,2027-01-02T06:44:00+08:00,8.02,125.37,20.0,1.5,010 km S 49° E of Cabanglasan (Bukidnon),2027_Earthquake_Information/January/2027_0101_224435_B1.html
+20270102T0701_15.52_121.26,2027-01-02T07:01:00+08:00,15.52,121.26,4.0,2.0,011 km N 51° W of Gabaldon (Nueva Ecija),2027_Earthquake_Information/January/2027_0101_230149_B1.html
+20270102T0701_7.59_126.86,2027-01-02T07:01:00+08:00,7.59,126.86,6.0,4.9,033 km N 87° E of Baganga (Davao Oriental),2027_Earthquake_Information/January/2027_0101_230127_B2.html
+20270102T0811_7.74_127.05,2027-01-02T08:11:00+08:00,7.74,127.05,18.0,2.4,057 km N 72° E of Baganga (Davao Oriental),2027_Earthquake_Information/January/2027_0102_001153_B1.html
+20270102T0819_7.71_127.26,2027-01-02T08:19:00+08:00,7.71,127.26,10.0,3.6,079 km N 79° E of Baganga (Davao Oriental),2027_Earthquake_Information/January/2027_0102_001934_B1.html
+20270102T0837_18.65_120.79,2027-01-02T08:37:00+08:00,18.65,120.79,6.0,1.5,010 km N 01° E of Pagudpud (Ilocos Norte),2027_Earthquake_Information/January/2027_0102_003731_B1.html
+20270102T0848_7.43_127.74,2027-01-02T08:48:00+08:00,7.43,127.74,17.0,2.7,132 km S 83° E of Baganga (Davao Oriental),2027_Earthquake_Information/January/2027_0102_004800_B1.html
+20270102T0917_5.4_125.23,2027-01-02T09:17:00+08:00,5.4,125.23,34.0,3.1,022 km S 86° W of Balut Island (Municipality Of Sarangani) (Davao Occidental),2027_Earthquake_Information/January/2027_0102_011736_B1F.html
+20270102T0921_7.73_124.75,2027-01-02T09:21:00+08:00,7.73,124.75,29.0,1.9,001 km S 34° E of Kalilangan (Bukidnon),2027_Earthquake_Information/January/2027_0102_012131_B1.html
+20270102T1011_15.08_119.71,2027-01-02T10:11:00+08:00,15.08,119.71,7.0,2.5,038 km S 76° W of Cabangan (Zambales),2027_Earthquake_Information/January/2027_0102_021124_B1.html
+20270102T1018_7.79_126.92,2027-01-02T10:18:00+08:00,7.79,126.92,14.0,3.1,046 km N 58° E of Baganga (Davao Oriental),2027_Earthquake_Information/January/2027_0102_021802_B1.html
